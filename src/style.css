@@ -237,6 +237,7 @@ button { font-family: inherit; }
 .menu-list { display: grid; gap: 12px; }
 .menu-list .btn { font-size: 22px; padding: 14px; }
 .setting { display: grid; grid-template-columns: 150px 1fr 48px; align-items: center; gap: 10px; font-weight: 800; }
+.code-input { width: 100%; box-sizing: border-box; font: 800 22px var(--font-display); letter-spacing: 2px; text-align: center; padding: 10px 14px; border-radius: 14px; border: 3px solid var(--leaf); background: var(--white); color: var(--ink); margin: 8px 0; }
 .setting input[type="range"] { width: 100%; accent-color: var(--leaf); }
 .toggle-row { display: flex; align-items: center; justify-content: space-between; font-weight: 800; }
 .controls-table { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; align-items: center; font-weight: 700; }

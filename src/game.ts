@@ -5427,10 +5427,10 @@ export class Game {
   }
 
   // ---------------- Pause ----------------
-  openPause(view: 'main' | 'controls' | 'sound' | 'reset' = 'main') {
+  openPause(view: 'main' | 'controls' | 'sound' | 'reset' | 'code' = 'main') {
     if (!this.started) return;
     this.openModal('pause', (box) => {
-      const title = { main: '⏸ Paused', controls: '🎮 Controls', sound: '🔊 Sound', reset: '⚠️ Reset Save' }[view];
+      const title = { main: '⏸ Paused', controls: '🎮 Controls', sound: '🔊 Sound', reset: '⚠️ Reset Save', code: '🔑 Secret code' }[view];
       box.append(this.head(title, false));
       const body = el('div', { class: 'modal-body' });
       const back = () => button('← Back', '', () => { this.audio.click(); this.openPause('main'); });
@@ -5440,6 +5440,7 @@ export class Game {
           button('🎮 Controls', '', () => { this.audio.click(); this.openPause('controls'); }),
           button('🔊 Sound', '', () => { this.audio.click(); this.openPause('sound'); }),
           button(GAME_MODE.level === 2 ? '⚡ Mode 2: Fast & Hard (tap for Mode 1)' : '🙂 Mode 1: Normal (tap for Mode 2)', GAME_MODE.level === 2 ? 'btn-shop' : '', () => { this.setMode(GAME_MODE.level === 2 ? 1 : 2); this.openPause('main'); }),
+          button('🔑 Secret code', '', () => { this.audio.click(); this.openPause('code'); }),
           button('🗑 Reset Save', 'btn-red', () => { this.audio.click(); this.openPause('reset'); })),
           el('p', { class: 'save-note', text: '💾 Progress is saved on this browser and device.' }));
       } else if (view === 'controls') {
@@ -5467,6 +5468,14 @@ export class Game {
           return el('label', { class: 'setting', for: id }, el('span', { text: label }), inp, out);
         };
         body.append(el('div', { class: 'menu-list' }, mute, slider('🎵 Music', 'music'), slider('💥 Effects', 'sfx'), el('div', { class: 'action-row' }, back())));
+      } else if (view === 'code') {
+        const inp = el('input', { type: 'text', id: 'secret-code', class: 'code-input', autocomplete: 'off', 'aria-label': 'Secret code', placeholder: 'Type the code' }) as HTMLInputElement;
+        const msg = el('p', { class: 'preview-msg' });
+        const go = () => { if (!this.redeemCode(inp.value)) { msg.textContent = '🤔 That code doesn\'t do anything. Try again!'; msg.className = 'preview-msg bad'; } };
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+        body.append(el('p', { text: 'Know a secret code? Type it here!' }), inp, msg,
+          el('div', { class: 'action-row' }, back(), button('✨ Use code', 'btn-green', go)));
+        setTimeout(() => inp.focus(), 50);
       } else {
         body.append(el('p', { class: 'confirm-text', text: 'This deletes all your coins, animals, skins and homes, and starts over. Are you sure?' }),
           el('div', { class: 'action-row' },
@@ -5620,6 +5629,22 @@ export class Game {
     this.respawnAt(true);
     this.thumbs.clear();
     this.showStart();
+  }
+
+  /** Secret codes typed in Menu → Secret code. RAINBOW gives you every home up to the Rainbow Palace and moves you in. */
+  redeemCode(raw: string): boolean {
+    const code = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code !== 'RAINBOW') return false;
+    const top = HOMES.length - 1;
+    this.closeModal();
+    if (this.save.homeTier >= top) { toast('🌈 You already have the Rainbow Palace!', 'good'); return true; }
+    if (this.indoors) this.exitHouse();
+    this.save.homeTier = top; this.save.liveIn = top;
+    this.setHome(top);
+    this.audio.celebrate(); this.persist();
+    const stop = confetti($('app')); setTimeout(stop, 4000);
+    toast('🌈 Secret code! The Rainbow Palace is yours. Go home to see it!', 'good');
+    return true;
   }
 
   // ---------------- Celebration ----------------
