@@ -399,7 +399,7 @@ export class Game {
   // Input
   // =========================================================================
   private bindInput() {
-    const gameKeys = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3', 'Digit0', 'Numpad0', 'KeyC', 'KeyE', 'KeyB', 'KeyF', 'KeyL', 'KeyP', 'KeyA', 'KeyM', 'KeyT', 'KeyK', 'KeyG', 'KeyZ']);
+    const gameKeys = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3', 'Digit0', 'Numpad0', 'KeyC', 'KeyE', 'KeyB', 'KeyF', 'KeyL', 'KeyP', 'KeyA', 'KeyM', 'KeyT', 'KeyK', 'KeyG', 'KeyZ', 'KeyY']);
     window.addEventListener('keydown', (e) => {
       const inField = (e.target as HTMLElement)?.tagName === 'INPUT';
       if (e.code === 'Escape') {
@@ -424,6 +424,7 @@ export class Game {
         case 'ArrowUp': case 'ArrowDown': case 'ArrowLeft': case 'ArrowRight': if (this.seat) this.standUp(); break;
         case 'KeyC': this.cam.reset(this.yaw); break;
         case 'KeyE': this.quickEat(); break;
+        case 'KeyY': this.audio.click(); this.openPause('code'); break;   // type a secret code
         case 'KeyM': this.collectEggs(); break;
         case 'KeyT': this.throwBall(); break;
         case 'KeyK': this.keepRiddenHorse(); break;
