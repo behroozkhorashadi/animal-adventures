@@ -4,7 +4,7 @@
 // here so it can be tweaked without touching game code.
 // ---------------------------------------------------------------------------
 
-export type Species = 'chicken' | 'penguin' | 'bunny' | 'fox' | 'wolf' | 'lion' | 'cat' | 'dog' | 'otter' | 'horse' | 'panda' | 'bear' | 'tiger' | 'unicorn' | 'human' | 'dolphin' | 'seaturtle' | 'octopus' | 'shark' | 'whale';
+export type Species = 'chicken' | 'penguin' | 'bunny' | 'fox' | 'wolf' | 'lion' | 'cat' | 'dog' | 'otter' | 'horse' | 'panda' | 'bear' | 'tiger' | 'unicorn' | 'human' | 'dolphin' | 'seaturtle' | 'octopus' | 'shark' | 'whale' | 'spikydino';
 export type ZoneId = 'forest' | 'savanna' | 'swamp' | 'antarctica' | 'village' | 'jungle';
 export type OppSpecies =
   | 'badger' | 'fox' | 'boar' | 'wolf' | 'warthog' | 'hyena' | 'lion' | 'otter' | 'crocodile'
@@ -123,6 +123,12 @@ export const PLAYER_ANIMALS: Record<Species, PlayerAnimalDef> = {
     unlock: { wins: 4 }, unlockText: 'Win 4 battles', icon: '🧒',
     blurb: 'A kid explorer! Village humans think you\'re one of them, and you can ride horses (press A next to one).',
   },
+  spikydino: {
+    name: 'Spiky Dino', starter: false, cost: 40, health: 110, scratch: 11, bite: 20,
+    speed: 7, jumpMult: 0.95, fallGravityMult: 1, mudSpeedMult: 0.75, rating: 1.3,
+    unlock: null, unlockText: '', icon: '🦖',
+    blurb: 'A giant lizard with glowing spikes down its back. Its special move is a mighty ROAR!',
+  },
   // ---- sea creatures: super fast in the water; on land they float along inside a magic bubble!
   dolphin: {
     name: 'Dolphin', starter: false, cost: 200, health: 150, scratch: 14, bite: 26,
@@ -158,7 +164,7 @@ export const PLAYER_ANIMALS: Record<Species, PlayerAnimalDef> = {
 /** Sea creatures you can play as. */
 export const SEA_PLAYERS: Species[] = ['dolphin', 'seaturtle', 'octopus', 'shark', 'whale'];
 
-export const SPECIES_ORDER: Species[] = ['chicken', 'penguin', 'bunny', 'cat', 'dog', 'fox', 'otter', 'horse', 'panda', 'wolf', 'bear', 'tiger', 'lion', 'unicorn', 'human', 'dolphin', 'seaturtle', 'octopus', 'shark', 'whale'];
+export const SPECIES_ORDER: Species[] = ['chicken', 'penguin', 'bunny', 'cat', 'dog', 'fox', 'otter', 'horse', 'panda', 'wolf', 'bear', 'tiger', 'lion', 'unicorn', 'spikydino', 'human', 'dolphin', 'seaturtle', 'octopus', 'shark', 'whale'];
 
 // --- Opponents ---------------------------------------------------------------
 export interface TierDef { health: number; damage: number; speed: number; reward: number; rating: number; windup?: number }
@@ -365,6 +371,12 @@ export const SKINS: SkinDef[] = [
   { id: 'human-classic', species: 'human', name: 'Pink & Jeans', cost: 0, colors: { primary: 0xf08ab8, secondary: 0x3a5a9a, accent: 0x6a4228 } },
   { id: 'human-explorer', species: 'human', name: 'Jungle Explorer', cost: 20, colors: { primary: 0xc8a868, secondary: 0x4a6a3a, accent: 0x1e1612 } },
   { id: 'human-rider', species: 'human', name: 'Horse Rider', cost: 40, colors: { primary: 0x8a5ad8, secondary: 0xf4f0e8, accent: 0xf0c860 } },
+
+  { id: 'spikydino-storm', species: 'spikydino', name: 'Storm Grey', cost: 0, colors: { primary: 0x5f6873, secondary: 0x9a9c92, accent: 0x5ad8ff } },
+  { id: 'spikydino-jungle', species: 'spikydino', name: 'Jungle Green', cost: 20, colors: { primary: 0x3f5a34, secondary: 0x9aa070, accent: 0x9aff5a } },
+  { id: 'spikydino-lava', species: 'spikydino', name: 'Lava', cost: 40, colors: { primary: 0x4a3a36, secondary: 0x8a5a3e, accent: 0xff6a1a } },
+  { id: 'spikydino-ice', species: 'spikydino', name: 'Ice Crystal', cost: 50, colors: { primary: 0xcfe0ea, secondary: 0xffffff, accent: 0x3ab0ff } },
+  { id: 'spikydino-purple', species: 'spikydino', name: 'Purple Thunder', cost: 60, colors: { primary: 0x5a4688, secondary: 0xa898c8, accent: 0xe06aff } },
 
   { id: 'lion-golden', species: 'lion', name: 'Golden Lion', cost: 0, colors: { primary: 0xc89a5a, secondary: 0xe8d2a8, accent: 0x7a4a24 } },
   { id: 'lion-white', species: 'lion', name: 'White Lion', cost: 15, colors: { primary: 0xece2cf, secondary: 0xf8f2e6, accent: 0xd6c3a0 } },

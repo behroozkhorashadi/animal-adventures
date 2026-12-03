@@ -174,7 +174,7 @@ button { font-family: inherit; }
 .start-card { display: grid; justify-items: center; gap: 8px; max-width: 980px; width: 100%; color: var(--white); text-align: center; }
 .start-sub { font: 800 26px var(--font-body); margin: 0 0 10px; }
 .save-note { font-weight: 700; opacity: 0.9; margin-top: 14px; font-size: 16px; }
-.starter-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; width: 100%; }
+.starter-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; width: 100%; }
 .starter {
   background: var(--paper); color: var(--ink); border-radius: var(--r-lg); padding: 14px 14px 18px; display: grid; gap: 6px; justify-items: center;
   border: 0; cursor: pointer; box-shadow: var(--shadow); transition: transform 0.12s; font: inherit;

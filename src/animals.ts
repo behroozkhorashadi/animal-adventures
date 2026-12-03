@@ -498,6 +498,7 @@ export function buildPlayerAnimal(species: Species, skin: SkinDef, girl = false)
   else if (species === 'penguin') rig = buildPenguin(skin.colors);
   else if (species === 'bunny') rig = buildBunny(skin.colors, skin.pattern);
   else if (species === 'human') rig = buildHuman(skin.colors, girl);
+  else if (species === 'spikydino') rig = buildSpikyDino(skin.colors);
   else {
     const q = QUADS[species](skin.colors, skin.pattern);
     if (girl && q.mane) { q.mane = 0; q.headR *= 0.92; }
@@ -550,6 +551,84 @@ function buildDino(kind: 'raptor' | 'trex'): AnimalRig {
   if (!trex) for (let i = 0; i < 7; i++) cone(B, b.plain(0x3a6a8a, 0.8), 0.04, 0.16, [0, hipY + 0.45 - i * 0.02, 0.3 - i * 0.14], [-0.4, 0, 0], 4); // feathery crest
   rig.height = hipY + 0.8; rig.radius = 0.5;
   return rig;
+}
+
+/**
+ * The Spiky Dino: a big upright lizard with a heavy tail and rows of glowing
+ * plate-spikes down its back. colors: primary = scales, secondary = belly,
+ * accent = spike glow. The spike material lives outside rig.materials so the
+ * hurt/special glow doesn't wash it out; animateRig pulses it instead.
+ */
+function buildSpikyDino(c: SkinDef['colors']): AnimalRig {
+  const b = new Builder();
+  const rig = newRig('quad', b);
+  const skin = b.mat(c.primary, 'scale', { pattern: 'speckle', patternColor: c.extra ?? darken(c.primary) });
+  const belly = b.mat(c.secondary, 'scale');
+  const mouth = b.plain(0x6a2626, 0.6);
+  const tooth = b.plain(0xf4efe0, 0.4);
+  const claw = b.plain(0x2a2622, 0.5);
+  const spikeMat = new THREE.MeshStandardMaterial({ color: c.accent, emissive: c.accent, emissiveIntensity: 0.8, roughness: 0.35 });
+  rig.root.userData.spikeMat = spikeMat;
+  const B = rig.body;
+  const lean = -0.95;            // stands tall, leaning back on its tail
+  const spike = (parent: THREE.Object3D, size: number, p: [number, number, number], r: [number, number, number] = [0, 0, 0]) => {
+    const m = cone(parent, spikeMat, size * 0.5, size, p, r, 4);
+    m.scale.x = 0.38;            // thin plates, side to side
+    return m;
+  };
+  // torso + belly
+  ell(B, skin, [0.34, 0.36, 0.55], [0, 1.15, 0.05], [lean, 0, 0]);
+  ell(B, belly, [0.27, 0.27, 0.48], [0, 1.1, 0.15], [lean, 0, 0]);
+  // back spikes: a big middle row and two smaller side rows, following the torso's tilt
+  const spine = pivot(B, [0, 1.15, 0.05]); spine.rotation.x = lean;
+  for (let i = 0; i < 7; i++) {
+    const z = -0.42 + i * 0.14;
+    const big = 0.3 + 0.22 * Math.sin((i / 6) * Math.PI);
+    spike(spine, big, [0, 0.3 + big * 0.3, z]);                        // local +y is the back once the torso leans
+    for (const sx of [-1, 1]) spike(spine, big * 0.55, [sx * 0.14, 0.28 + big * 0.15, z + 0.07], [0, 0, -sx * 0.45]);
+  }
+  // neck
+  ell(B, skin, [0.2, 0.22, 0.3], [0, 1.66, 0.36], [-0.5, 0, 0]);
+  for (let i = 0; i < 3; i++) spike(B, 0.3 - i * 0.05, [0, 1.8 + i * 0.07, 0.24 - i * 0.02], [-0.35, 0, 0]);
+  // head
+  const head = pivot(B, [0, 1.86, 0.52]);
+  ell(head, skin, [0.19, 0.17, 0.3], [0, 0.02, 0.12]);
+  ell(head, skin, [0.21, 0.06, 0.13], [0, 0.12, 0.1]);                 // heavy brow
+  ell(head, belly, [0.16, 0.07, 0.26], [0, -0.1, 0.14]);              // lower jaw
+  ell(head, mouth, [0.13, 0.02, 0.24], [0, -0.04, 0.16], [0, 0, 0], true);
+  for (let i = 0; i < 4; i++) for (const sx of [-1, 1]) cone(head, tooth, 0.014, 0.05, [sx * 0.1, -0.04, 0.12 + i * 0.07], [Math.PI, 0, 0], 4);
+  for (const sx of [-1, 1]) ell(head, claw, [0.018, 0.014, 0.01], [sx * 0.06, 0.07, 0.41], [0, 0, 0], true); // nostrils
+  eyes(b, head, 0.13, 0.08, 0.2, 0.036, 0xffb82a, true);
+  rig.head = head;
+  // strong arms with little claws
+  for (const sx of [-1, 1]) {
+    const arm = pivot(B, [sx * 0.3, 1.38, 0.28]);
+    ell(arm, skin, [0.065, 0.17, 0.065], [0, -0.12, 0.05], [0.55, 0, 0], true);
+    for (const k of [-1, 0, 1]) cone(arm, claw, 0.012, 0.06, [k * 0.025, -0.25, 0.17], [1.9, 0, 0], 4);
+  }
+  // big thick legs
+  for (const sx of [-1, 1]) {
+    const p = pivot(B, [sx * 0.25, 0.9, -0.05]);
+    ell(p, skin, [0.17, 0.3, 0.21], [0, -0.12, 0.02]);
+    cyl(p, skin, 0.12, 0.1, 0.5, [0, -0.52, -0.02]);
+    ell(p, belly, [0.12, 0.055, 0.2], [0, -0.82, 0.08], [0, 0, 0], true);
+    for (const k of [-1, 0, 1]) cone(p, claw, 0.018, 0.07, [k * 0.06, -0.83, 0.27], [Math.PI / 2, 0, 0], 4);
+    rig.legs.push({ pivot: p, phase: sx > 0 ? 0 : Math.PI, front: false });
+  }
+  // a long heavy tail that curves down to the ground, spikes all the way to the tip
+  const tail = pivot(B, [0, 0.85, -0.28]);
+  for (let i = 0; i < 9; i++) {
+    const r = 0.25 - i * 0.022;
+    const y = -0.05 - i * 0.08, z = -i * 0.2;
+    ell(tail, skin, [r, r * 0.92, 0.3], [0, y, z], [0.35, 0, 0]);
+    if (i % 2 === 0) spike(tail, 0.32 - i * 0.03, [0, y + r * 0.8, z - 0.02], [-0.55, 0, 0]);
+  }
+  rig.tail = tail;
+  rig.height = 2.05; rig.radius = 0.5;
+  return rig;
+}
+function darken(hex: number) {
+  return new THREE.Color(hex).multiplyScalar(0.6).getHex();
 }
 
 /** female = true: a lioness has no mane. */
@@ -616,6 +695,8 @@ export function animateRig(rig: AnimalRig, dt: number, s: AnimState) {
     B.rotation.z = Math.sin(rig.phase * 0.5) * 0.05 * moving;
     return;
   }
+  const spikes = rig.root.userData.spikeMat as THREE.MeshStandardMaterial | undefined;
+  if (spikes) spikes.emissiveIntensity = 0.75 + (rig.root.userData.spikeBoost ? 1.8 : 0) + Math.sin(rig.idleT * 2.5) * 0.25;
   if (rig.kind === 'quad') {
     for (const l of rig.legs) l.pivot.rotation.x = s.airborne ? (l.front ? -0.6 : 0.6) : Math.sin(ph + l.phase) * 0.6 * moving;
     B.position.y = Math.abs(Math.sin(ph)) * 0.03 * moving;
@@ -695,6 +776,7 @@ export function animateRig(rig: AnimalRig, dt: number, s: AnimState) {
 
 /** Set emissive glow on a rig (special-ready aura, hit flash). */
 export function setRigGlow(rig: AnimalRig, color: number, intensity: number) {
+  rig.root.userData.spikeBoost = intensity > 0;   // a Spiky Dino's spikes blaze when it glows
   for (const m of rig.materials) {
     m.emissive.setHex(color);
     m.emissiveIntensity = intensity;
@@ -708,6 +790,7 @@ export function disposeRig(rig: AnimalRig) {
     if (m.isMesh && m.geometry !== SPHERE && m.geometry !== SPHERE_LO) m.geometry.dispose();
   });
   for (const m of rig.materials) m.dispose();
+  (rig.root.userData.spikeMat as THREE.Material | undefined)?.dispose();
 }
 
 // ----------------------------------------------------------------------------

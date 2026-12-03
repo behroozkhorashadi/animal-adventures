@@ -298,7 +298,7 @@ export class Game {
     for (const s of SPECIES_ORDER) if (this.animalUnlocked(s)) this.notifiedUnlocks.add(s);
     this.refreshGates();
     await progress(0.85, 'Painting the animals…');
-    for (const s of ['chicken', 'penguin', 'bunny'] as Species[]) this.thumb(s, this.save.equippedSkins[s]);
+    for (const s of ['chicken', 'penguin', 'bunny', 'spikydino'] as Species[]) this.thumb(s, this.save.equippedSkins[s]);
     await progress(1, 'Ready!');
     this.bindInput();
     this.lastFrame = performance.now();
@@ -337,7 +337,7 @@ export class Game {
     } else {
       sub.textContent = 'Pick your first animal. It\'s free!';
       cards.style.gridTemplateColumns = '';
-      for (const s of ['chicken', 'penguin', 'bunny'] as Species[]) {
+      for (const s of ['chicken', 'penguin', 'bunny', 'spikydino'] as Species[]) {
         const d = PLAYER_ANIMALS[s];
         const card = el('button', { class: 'starter', type: 'button' },
           el('img', { src: this.thumb(s, this.save.equippedSkins[s]), alt: d.name }),
@@ -1151,6 +1151,7 @@ export class Game {
     if (this.grounded) { this.vy = 6; this.grounded = false; }
     this.lastCombat = this.now;
     this.audio.special();
+    if (this.species === 'spikydino') { this.audio.roar(); toast('🦖 ROAAAR!', 'good'); }
     const won = target.takeHit(this.def.bite * COMBAT.specialMultiplier, this.pos);
     this.shockwave(target.pos.clone());
     this.effects.push(sparkleBurst(this.scene, target.pos.clone().setY(target.pos.y + 0.6), 0xffc23a, 22));
