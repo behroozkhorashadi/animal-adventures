@@ -168,12 +168,18 @@ export class Game {
     this.playroom = new PlayRoom(this.scene, this.world.collision);
     this.net = new Multiplayer(this.scene);
     this.net.onCount = (n) => { const c = $('online-chip'); c.hidden = !this.net.online; c.textContent = n ? `👥 ${n + 1} playing` : '👥 Just you'; $('btn-emote').hidden = !this.net.online; };
-    this.net.onGift = (from, amount) => {
-      this.save.coins += amount; this.persist(); this.audio.celebrate();
+    this.net.onGift = (from, amount, skins) => {
+      this.save.coins += amount;
+      const fresh = skins.filter((id) => !this.save.ownedSkins.includes(id));
+      this.save.ownedSkins.push(...fresh);
+      this.persist(); this.audio.celebrate();
       this.effects.push(sparkleBurst(this.scene, this.pos.clone().setY(this.pos.y + 1.2), 0xffd34a, 30));
-      toast(`🎁 ${from} sent you ${amount} coin${amount === 1 ? '' : 's'}! 🪙 Say thank you with 👋 Say!`, 'gold', 4200);
+      if (amount) toast(`🎁 ${from} sent you ${amount} coin${amount === 1 ? '' : 's'}! 🪙 Say thank you with 👋 Say!`, 'gold', 4200);
+      else if (fresh.length) toast(`🎁 ${from} sent you ${fresh.length} new skin${fresh.length === 1 ? '' : 's'}${fresh.length <= 3 ? ': ' + fresh.map((id) => skinById(id)?.name).join(', ') : ''}! 🎨 Try them in Shop → Skins.`, 'gold', 4800);
+      else toast(`🎁 ${from} sent you skins, but you already had them all! 🎨`, 'gold', 3600);
     };
-    this.net.onGiftDone = (to, amount, delivered) => {
+    this.net.onGiftDone = (to, amount, delivered, skins) => {
+      if (skins) { toast(delivered ? `💛 ${to} got your skins!` : `😕 The skins couldn't reach ${to}. Try again!`, delivered ? 'good' : 'bad', 3000); return; }
       if (delivered) toast(`💛 ${to} got your ${amount} coin${amount === 1 ? '' : 's'}!`, 'good', 3000);
       else { this.save.coins += amount; this.persist(); toast(`↩️ Your ${amount} coin${amount === 1 ? '' : 's'} couldn't reach ${to}, so they came back to you.`, 'bad', 3600); }
     };
@@ -2018,19 +2024,51 @@ export class Game {
       ...P.list.filter((q) => q.id !== me.id).map((q) => ({ id: q.id, name: q.name, label: `${q.girl ? '👧' : '👦'} ${q.name}` })),
     ];
     let to = others[0]?.id ?? '', amount = Math.min(5, this.save.coins);
+    let mode: 'coins' | 'skins' = 'coins';
+    const picked = new Set<string>();
+    // the free starting skins everyone already has don't need sending
+    const mySkins = SKINS.filter((k) => this.save.ownedSkins.includes(k.id) && k.cost > 0);
     this.openModal('players', (box) => {
       const draw = () => {
         box.innerHTML = '';
-        box.append(this.head('🪙 Send coins', true));
+        box.append(this.head('🎁 Send coins & skins', true));
         const body = el('div', { class: 'modal-body' });
         if (!others.length) {
           body.append(el('p', { text: 'There\'s nobody else to send coins to yet! When someone is playing the game on another computer at the same time, they show up here. Or add another player on this computer: tap your name at the top-left, then "➕ Add a new player".' }));
           box.append(body); return;
         }
-        body.append(el('p', { text: `You have ${this.save.coins} coins. Who do you want to send coins to?` }));
+        body.append(el('p', { text: `You have ${this.save.coins} coins. Who do you want to send to?` }));
         const who = el('div', { class: 'action-row', style: 'flex-wrap:wrap' });
         for (const q of others) who.append(button(`${q.id === to ? '✅ ' : ''}${q.label}`, q.id === to ? 'btn-green btn-small' : 'btn-small', () => { to = q.id; draw(); }));
         body.append(who);
+        const target = others.find((q) => q.id === to);
+        const name = target?.name ?? '';
+        if (target?.online) {
+          body.append(el('div', { class: 'action-row' },
+            button('🪙 Coins', mode === 'coins' ? 'btn-green btn-small' : 'btn-small', () => { mode = 'coins'; draw(); }),
+            button('🎨 Skins', mode === 'skins' ? 'btn-green btn-small' : 'btn-small', () => { mode = 'skins'; draw(); })));
+        } else mode = 'coins';
+        if (mode === 'skins' && target?.online) {
+          if (!mySkins.length) {
+            body.append(el('p', { text: 'You don\'t have any skins to send yet. Buy some in Shop → Skins!' }));
+            box.append(body); return;
+          }
+          body.append(el('p', { text: `Pick skins to send. You keep yours too, so you'll both have them! (${picked.size} picked)` }));
+          body.append(el('div', { class: 'action-row' },
+            button('✨ Pick all', 'btn-small', () => { for (const k of mySkins) picked.add(k.id); draw(); }, picked.size === mySkins.length),
+            button('Clear', 'btn-small', () => { picked.clear(); draw(); }, !picked.size)));
+          const grid = el('div', { class: 'action-row', style: 'flex-wrap:wrap;max-height:220px;overflow-y:auto' });
+          for (const k of mySkins) grid.append(button(`${picked.has(k.id) ? '✅ ' : ''}${PLAYER_ANIMALS[k.species]?.icon ?? ''} ${k.name}`, picked.has(k.id) ? 'btn-green btn-small' : 'btn-small', () => { if (picked.has(k.id)) picked.delete(k.id); else picked.add(k.id); draw(); }));
+          body.append(grid);
+          const n = picked.size;
+          body.append(el('div', { class: 'action-row' }, button(n ? `🎁 Send ${n} skin${n === 1 ? '' : 's'} to ${name}` : '🎨 Pick some skins first', 'btn-shop', () => {
+            if (!n || !target.online) return;
+            if (!this.net.giveSkins(target.online, [...picked])) { toast(`😕 ${name} isn't playing right now. Try again!`, 'bad', 2400); return; }
+            this.audio.coin?.(); this.closeModal();
+            toast(`🎁 Sending ${n} skin${n === 1 ? '' : 's'} to ${name}…`, 'good', 2400);
+          }, !n)));
+          box.append(body); return;
+        }
         body.append(el('p', { text: 'How many coins?' }));
         const amt = el('div', { class: 'action-row', style: 'flex-wrap:wrap;align-items:center' });
         amt.append(button('➖', 'btn-small', () => { amount = Math.max(1, amount - 1); draw(); }, amount <= 1));
@@ -2038,8 +2076,6 @@ export class Game {
         amt.append(button('➕', 'btn-small', () => { amount = Math.min(this.save.coins, amount + 1); draw(); }, amount >= this.save.coins));
         for (const n of [1, 5, 10, 25, 50, 100]) if (n <= this.save.coins) amt.append(button(String(n), n === amount ? 'btn-green btn-small' : 'btn-small', () => { amount = n; draw(); }));
         body.append(amt);
-        const target = others.find((q) => q.id === to);
-        const name = target?.name ?? '';
         const can = this.save.coins > 0 && amount > 0 && amount <= this.save.coins;
         body.append(el('div', { class: 'action-row' }, button(can ? `🎁 Send ${amount} coin${amount === 1 ? '' : 's'} to ${name}` : '🪙 You don\'t have any coins to send yet', 'btn-shop', () => {
           if (!can || !target) return;
@@ -2055,7 +2091,7 @@ export class Game {
           this.closeModal();
           toast(`🎁 You sent ${amount} coin${amount === 1 ? '' : 's'} to ${name}! They'll get them next time they play. 💛`, 'good', 3600);
         }, !can)));
-        body.append(el('p', { class: 'muted', text: 'Coins can go to anyone playing right now on another computer, or to any player on this computer or tablet.' }));
+        body.append(el('p', { class: 'muted', text: 'Coins can go to anyone playing right now on another computer, or to any player on this computer or tablet. Skins can go to anyone playing right now.' }));
         box.append(body);
       };
       draw();

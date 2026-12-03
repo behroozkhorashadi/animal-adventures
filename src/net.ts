@@ -3,7 +3,7 @@
 // To keep it kid-safe there is no free typing: only friendly emotes from a fixed list.
 import * as THREE from 'three';
 import { AnimalRig, buildPlayerAnimal, animateRig, disposeRig } from './animals';
-import { PLAYER_ANIMALS, Species, skinById, defaultSkin } from './config';
+import { PLAYER_ANIMALS, Species, skinById, defaultSkin, SKINS } from './config';
 
 /** The only things players can "say" to each other. */
 export const EMOTES = ['👋 Hi!', '😄 Hehe!', '❤️ Love it!', '🎉 Yay!', '🏃 Follow me!', '🎮 Let\'s play!', '😮 Wow!', '👀 Over here!'];
@@ -17,7 +17,8 @@ interface Room {
   connected(): boolean;
 }
 /** A coin present on its way to someone playing on another computer. */
-interface Gift { i: string; t: string; a: number; at: number; name: string }
+/** a = coins, s = skins (as places in the SKINS list, to stay small) */
+interface Gift { i: string; t: string; a: number; s: number[]; at: number; name: string }
 /** Biggest present one gift can carry (keeps a bad message from handing out millions). */
 const MAX_GIFT = 1000;
 interface Other {
@@ -54,9 +55,9 @@ export class Multiplayer {
   onCount?: (n: number) => void;
   onJoin?: (name: string) => void;
   /** Someone on another computer sent you coins. */
-  onGift?: (from: string, amount: number) => void;
+  onGift?: (from: string, amount: number, skins: string[]) => void;
   /** Your coins reached them (true), or couldn't and come back to you (false). */
-  onGiftDone?: (to: string, amount: number, delivered: boolean) => void;
+  onGiftDone?: (to: string, amount: number, delivered: boolean, skins: number) => void;
   private gifts: Gift[] = [];
   private acks: string[] = [];
   private seenGifts = new Set<string>();
@@ -80,8 +81,17 @@ export class Multiplayer {
     const o = this.others.get(peer);
     const a = Math.floor(amount);
     if (!this.room || !o || a < 1 || a > MAX_GIFT) return false;
-    this.gifts = [...this.gifts, { i: Math.random().toString(36).slice(2, 10), t: peer, a, at: Date.now(), name: o.name }].slice(-5);
+    this.gifts = [...this.gifts, { i: Math.random().toString(36).slice(2, 10), t: peer, a, s: [], at: Date.now(), name: o.name }].slice(-5);
     this.lastSent = '';   // send right away
+    return true;
+  }
+  /** Send copies of skins to someone playing right now (you keep yours). */
+  giveSkins(peer: string, ids: string[]): boolean {
+    const o = this.others.get(peer);
+    const s = [...new Set(ids.map((id) => SKINS.findIndex((k) => k.id === id)).filter((n) => n >= 0))];
+    if (!this.room || !o || !s.length) return false;
+    this.gifts = [...this.gifts, { i: Math.random().toString(36).slice(2, 10), t: peer, a: 0, s, at: Date.now(), name: o.name }].slice(-5);
+    this.lastSent = '';
     return true;
   }
   /** Say something (from the fixed list) above your head, for everyone to see. */
@@ -117,14 +127,15 @@ export class Multiplayer {
       const fromName = str(pr.n, 16) || 'A friend';
       if (myPeer && Array.isArray(pr.gf)) for (const g of pr.gf.slice(0, 5) as Record<string, unknown>[]) {
         const id = str(g?.i, 12), a = Math.floor(num(g?.a));
-        if (!id || g?.t !== myPeer || this.seenGifts.has(id) || a < 1 || a > MAX_GIFT) continue;
+        const skins = Array.isArray(g?.s) ? [...new Set((g.s as unknown[]).slice(0, SKINS.length).map((n) => (Number.isInteger(n) ? SKINS[n as number]?.id : undefined)).filter((x): x is string => !!x))] : [];
+        if (!id || g?.t !== myPeer || this.seenGifts.has(id) || a < 0 || a > MAX_GIFT || (a < 1 && !skins.length)) continue;
         this.seenGifts.add(id); this.acks = [...this.acks, id].slice(-10); this.lastSent = '';
-        this.onGift?.(fromName, a);
+        this.onGift?.(fromName, a, skins);
       }
       // they got coins we sent
       if (Array.isArray(pr.ak)) {
         const got = this.gifts.filter((g) => g.t === p.peer && (pr.ak as unknown[]).includes(g.i));
-        if (got.length) { this.gifts = this.gifts.filter((g) => !got.includes(g)); this.lastSent = ''; for (const g of got) this.onGiftDone?.(g.name, g.a, true); }
+        if (got.length) { this.gifts = this.gifts.filter((g) => !got.includes(g)); this.lastSent = ''; for (const g of got) this.onGiftDone?.(g.name, g.a, true, g.s.length); }
       }
       let sp = str(pr.sp, 20) as Species;
       if (!PLAYER_ANIMALS[sp]) sp = 'bunny';
@@ -155,7 +166,7 @@ export class Multiplayer {
     for (const [k, o] of this.others) if (!seen.has(k)) { this.removeOther(o); this.others.delete(k); }
     // they left before the coins arrived: give them back
     const lost = this.gifts.filter((g) => !seen.has(g.t));
-    if (lost.length) { this.gifts = this.gifts.filter((g) => !lost.includes(g)); this.lastSent = ''; for (const g of lost) this.onGiftDone?.(g.name, g.a, false); }
+    if (lost.length) { this.gifts = this.gifts.filter((g) => !lost.includes(g)); this.lastSent = ''; for (const g of lost) this.onGiftDone?.(g.name, g.a, false, g.s.length); }
     this.onCount?.(this.others.size);
     if (joinedName) this.onJoin?.(joinedName);
   }
@@ -164,12 +175,12 @@ export class Multiplayer {
     if (this.myBubble && now > this.myBubbleUntil) { this.myBubble.removeFromParent(); this.myBubble = null; }
     // nobody answered for 30 seconds: the coins come back
     const stale = this.gifts.filter((g) => Date.now() - g.at > 30000);
-    if (stale.length) { this.gifts = this.gifts.filter((g) => !stale.includes(g)); this.lastSent = ''; for (const g of stale) this.onGiftDone?.(g.name, g.a, false); }
+    if (stale.length) { this.gifts = this.gifts.filter((g) => !stale.includes(g)); this.lastSent = ''; for (const g of stale) this.onGiftDone?.(g.name, g.a, false, g.s.length); }
     if (this.room) {
       const t = performance.now();
       if (t - this.sentAt > 110) {
         const r2 = (v: number) => Math.round(v * 100) / 100;
-        const pres = { v: 1, n: me.name.slice(0, 16), g: me.girl, sp: me.species, sk: me.skin, x: r2(me.x), y: r2(me.y), z: r2(me.z), r: r2(me.yaw), m: r2(me.speed), w: me.swim, rg: me.region, e: this.myEmote.text, et: this.myEmote.at, gf: this.gifts.map((g) => ({ i: g.i, t: g.t, a: g.a })), ak: this.acks };
+        const pres = { v: 1, n: me.name.slice(0, 16), g: me.girl, sp: me.species, sk: me.skin, x: r2(me.x), y: r2(me.y), z: r2(me.z), r: r2(me.yaw), m: r2(me.speed), w: me.swim, rg: me.region, e: this.myEmote.text, et: this.myEmote.at, gf: this.gifts.map((g) => (g.s.length ? { i: g.i, t: g.t, a: g.a, s: g.s } : { i: g.i, t: g.t, a: g.a })), ak: this.acks };
         const s = JSON.stringify(pres);
         if (s !== this.lastSent) { this.lastSent = s; this.sentAt = t; void this.room.presence(pres).catch(() => { /* try again next time */ }); }
       }
