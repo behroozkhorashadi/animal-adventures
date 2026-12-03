@@ -46,6 +46,9 @@ export const PITS = [
 ];
 export const WATER_LEVEL = 0;
 
+/** The snowy mountain behind your home: a round hill you can walk all the way up, with a flat top. */
+export const MOUNTAIN = { x: 0, z: -50, r: 26, top: 5, h: 22 };
+
 function forestH(x: number, z: number): number {
   let h = (fbm(x * 0.025 + 10, z * 0.025) - 0.5) * 7 + (fbm(x * 0.09, z * 0.09) - 0.5) * 1.2;
   // flatten starting clearing
@@ -54,6 +57,8 @@ function forestH(x: number, z: number): number {
   // gentle bowl for the hidden clearing
   const dh = Math.hypot(x + 50, z - 45);
   h = h * smoothstep(5, 12, dh) + 0.6 * (1 - smoothstep(5, 12, dh));
+  const dm = Math.hypot(x - MOUNTAIN.x, z - MOUNTAIN.z);
+  if (dm < MOUNTAIN.r) { const w = 1 - smoothstep(MOUNTAIN.top, MOUNTAIN.r, dm); h = h * (1 - w) + MOUNTAIN.h * w; }
   return h + 0.2;
 }
 

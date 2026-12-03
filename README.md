@@ -161,7 +161,9 @@ This writes the whole game as one self-contained file, `dist-single/index.html`,
 
 **🦖 Spiky Dino:** a big stand-up lizard with jagged, glowing spikes all down its back and tail. Pick it as your first animal on the start screen, or buy it in the Shop for 40 coins (no battles needed). Its spikes glow softly all the time, light up in the dark, and blaze when the special meter is full. Its special move (3) comes with a mighty **ROAR!** Five skins: Storm Grey (blue glow, free), Jungle Green (20), Lava (40), Ice Crystal (50) and Purple Thunder (60).
 
-**🏛️ Grand Mansion:** the newest and biggest home (7500 coins, after the Rainbow Palace): three white floors, tall columns, a golden door with lanterns, two wings, round bushes, a flag, and a swimming pool out the back.
+**🏛️ Grand Mansion:** the newest and biggest home. Everyone gets it free, once: the next time you play you move into it with a "Surprise!" (Shop → Homes lets you pick a different home). Otherwise it costs 7500 coins, after the Rainbow Palace: three white floors, tall columns, a golden door with lanterns, two wings, round bushes, a flag, and a swimming pool out the back.
+
+**🏔️ Snowy Mountain:** a big mountain right behind your home. Walk up any side to the snowy top (you get a cheer and confetti the first time). At the top: a red flag to wave, a snowman to hug, and a treasure chest with 25 coins once a day. It's on the map as "Snowy Mountain".
 
 **🔑 Secret codes:** open **⏸ Menu → 🔑 Secret code** and type a code. The code **RAINBOW** gives you the Rainbow Palace (and every home before it) and moves you in, with confetti (if you already own it, it just moves you back in). The code **MANSION** gives you the Grand Mansion and every other home, and moves you in. The code **INFINITY** turns on infinite coins: the coin counter shows ∞, buying animals, skins and homes never uses up coins, and losing a battle doesn't cost any. Type INFINITY again to turn it off and go back to your normal coins. (Animals that unlock by winning battles still need those wins, and coins you send to friends are real coins.)
 

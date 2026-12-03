@@ -12,7 +12,7 @@ import {
 } from './config';
 import { SaveData, loadSave, newSave, writeSave, clearSave, getProfiles, setProfiles, activeProfile, sendCoins, takeGifts } from './save';
 import { World } from './world';
-import { terrainHeight, zoneAt, isMud, inPit, FISH_LAGOON } from './terrain';
+import { terrainHeight, zoneAt, isMud, inPit, FISH_LAGOON, MOUNTAIN } from './terrain';
 import { FOOD_SPAWNS, OPP_SPAWNS, FOOD_NAMES, TUTORIAL_RING, MAP_SPOTS, FoodType, HUMAN_SPAWNS, DISHES, RECIPES, cookResult, BARN, HUMAN_HOMES, HumanHome, FRIEND_SPOTS } from './layout';
 import { AnimalRig, buildPlayerAnimal, animateRig, setRigGlow, disposeRig, buildOpponent } from './animals';
 import { buildHome, HomeBuild, TREEHOUSE, TREEHOUSE_FADE, treehouseColliders } from './homes';
@@ -278,6 +278,12 @@ export class Game {
     const saved = loadSave();
     if (saved) this.save = saved;
     else { const s = newSave(); s.girl = activeProfile().girl; s.bow = s.girl; this.save = s; }
+    // a free present: everyone gets the Grand Mansion (no buying needed) and moves in once
+    if (!this.save.mansionGift) {
+      const m = HOMES.findIndex((h) => h.name === 'Grand Mansion');
+      this.save.mansionGift = true; this.save.homeTier = Math.max(this.save.homeTier, m); this.save.liveIn = m;
+      this.mansionNews = true;
+    }
     this.audio.settings = { ...this.save.audio };
     GAME_MODE.level = this.save.mode ?? 1;
     this.world.timeOfDay = this.save.timeOfDay ?? 0.08;
@@ -380,6 +386,7 @@ export class Game {
     $('screen-start').hidden = true;
     $('hud').hidden = false;
     this.started = true;
+    if (this.mansionNews) { this.mansionNews = false; this.persist(); setTimeout(() => { this.audio.celebrate(); const stop = confetti($('app')); setTimeout(stop, 4000); toast('🏛️ Surprise! The Grand Mansion is yours, for free! You live there now. (Shop → Homes lets you pick a different home.)', 'good', 5200); }, 1500); }
     this.respawnAt(true);
     this.hp = this.maxHp;
     $('controls').classList.toggle('collapsed', this.save.controlsCollapsed);
@@ -2097,6 +2104,7 @@ export class Game {
       draw();
     }, true);
   }
+  private mansionNews = false;
   private needsSaveAt = 0;
   private moodToastAt = -99;
   private lastMood = new Map<string, string>();
@@ -4366,7 +4374,7 @@ export class Game {
         if (this.doorOpen && this.pos.z > I.southZ - 0.5 && Math.abs(this.pos.x - INTERIOR.x) < 0.8) this.exitHouse();
       } else {
         const cf = Game.CAMPFIRE, df = this.doorFront();
-        const th = this.treehouseAction();
+        const th = this.treehouseAction() ?? this.mountainAction();
         if (th) act = th;
         else if (near(cf.x, cf.z, 3.0)) act = { label: '🍲 Cook food', fn: () => this.openCook() };
         else if (near(df.x, df.z, 3.8)) {
@@ -4991,6 +4999,34 @@ export class Game {
     this.audio.click();
     toast(sights[Math.floor(Math.random() * sights.length)], 'good', 3400);
   }
+  /** Things to do on top of the snowy mountain. */
+  private mountainAction(): { label: string; fn: () => void } | null {
+    const M = MOUNTAIN;
+    if (this.regionKey() !== 'world' || this.pos.y < terrainHeight(M.x, M.z) - 1.5) return null;
+    const dx = this.pos.x - M.x, dz = this.pos.z - M.z;
+    if (Math.hypot(dx - 2.6, dz - 1.6) < 1.8) return { label: '💎 Open the treasure chest', fn: () => this.mountainChest() };
+    if (Math.hypot(dx + 2.8, dz - 1.2) < 1.8) return { label: '☃️ Hug the snowman', fn: () => { this.audio.squeak(); this.effects.push(sparkleBurst(this.scene, this.pos.clone().setY(this.pos.y + 1), 0xffffff, 20)); toast(['☃️ The snowman says: "Brrr, thanks for the warm hug!"', '☃️ The snowman wiggles his carrot nose. Hehe!', '☃️ "You climbed ALL the way up here? You\'re amazing!"'][Math.floor(Math.random() * 3)], 'good', 2800); } };
+    if (Math.hypot(dx, dz) < 2.2) return { label: '🚩 Wave the flag', fn: () => { this.audio.celebrate(); const stop = confetti($('app')); setTimeout(stop, 2500); toast('🚩 You\'re the king of the mountain! Everyone can see your flag!', 'good', 2800); } };
+    return null;
+  }
+  private mountainChest() {
+    const today = new Date().toISOString().slice(0, 10);
+    this.effects.push(sparkleBurst(this.scene, this.pos.clone().setY(this.pos.y + 1), 0x9ae0ff, 24));
+    if (this.save.mountainChest !== today) {
+      this.save.mountainChest = today; this.save.coins += 25; this.persist(); this.audio.coin(); this.audio.celebrate();
+      toast('💎 Mountain treasure! You found 25 coins and a sparkly crystal! 🪙 (More tomorrow!)', 'good', 3600);
+    } else toast('💎 The chest is empty for today. Come back tomorrow for more treasure!', 'good', 2600);
+  }
+  /** A cheer the first time you reach the top. */
+  private updateMountain() {
+    if (this.save.climbedMountain || this.regionKey() !== 'world') return;
+    const M = MOUNTAIN;
+    if (Math.hypot(this.pos.x - M.x, this.pos.z - M.z) < M.top + 1 && this.pos.y > M.h - 1) {
+      this.save.climbedMountain = true; this.persist(); this.audio.celebrate();
+      const stop = confetti($('app')); setTimeout(stop, 4000);
+      toast('🏔️ You climbed the Snowy Mountain! Look how far you can see! Open the treasure chest up here.', 'good', 4200);
+    }
+  }
   private treehouseChest() {
     const today = new Date().toISOString().slice(0, 10);
     const toys = ['a bouncy ball ⚽', 'a toy dinosaur 🦖', 'a yo-yo 🪀', 'a kite 🪁', 'a toy robot 🤖', 'a rubber duck 🦆', 'a magic wand 🪄', 'some building blocks 🧱'];
@@ -5111,7 +5147,7 @@ export class Game {
       this.updateFood(dt);
       this.updateCoins(dt);
       this.updateMaps(dt);
-      this.updateHouse(dt); this.updateTreehouse(dt);
+      this.updateHouse(dt); this.updateMountain(); this.updateTreehouse(dt);
       this.updateNight(dt);
       this.updateZone();
       if (this.save.tutorialStep === 0 && Math.hypot(this.pos.x - TUTORIAL_RING.x, this.pos.z - TUTORIAL_RING.z) < 2.2) {

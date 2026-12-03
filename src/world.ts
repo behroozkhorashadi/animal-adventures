@@ -6,7 +6,7 @@ import { buildVillage, villageKeepClear, windmillSails } from './village';
 import { nearSecret } from './secretspots';
 import { Antarctica } from './antarctica';
 import { Jungle } from './jungle';
-import { terrainHeight, fbm, noise2, rng, smoothstep, CollisionWorld, PITS, WATER_LEVEL, inPit, Collider } from './terrain';
+import { terrainHeight, fbm, noise2, rng, smoothstep, CollisionWorld, PITS, WATER_LEVEL, inPit, Collider, MOUNTAIN } from './terrain';
 import {
   PLATFORMS, BOARDWALK, LANDMARKS, SPECIAL_TREES, HIDDEN_CLEARING, MUSHROOM_RING, FALLEN_LOG, TERMITES,
   FOOD_SPAWNS, OPP_SPAWNS, pathZ, TUTORIAL_RING, Platform, MAP_SPOTS, FRIEND_SPOTS,
@@ -86,6 +86,7 @@ export class World {
     this.buildWater();
     this.buildPlatforms();
     this.buildLandmarks();
+    this.buildMountainTop();
     this.buildVegetation();
     this.buildBorders();
     this.buildGates();
@@ -117,7 +118,7 @@ export class World {
     const forestA = new THREE.Color(0x587f30), forestB = new THREE.Color(0x3f6422), forestDirt = new THREE.Color(0x6e5838);
     const savA = new THREE.Color(0xc9a85a), savB = new THREE.Color(0xa88a44), savDirt = new THREE.Color(0xa3714a);
     const swA = new THREE.Color(0x56603a), swB = new THREE.Color(0x414a2c), swMud = new THREE.Color(0x3b3324);
-    const rock = new THREE.Color(0x7a6e5e), path = new THREE.Color(0x8a7150);
+    const rock = new THREE.Color(0x7a6e5e), path = new THREE.Color(0x8a7150), snowCol = new THREE.Color(0xf4f8ff);
     const tmp = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
@@ -142,6 +143,8 @@ export class World {
       // clearing ground
       const dc = Math.hypot(x, z);
       col.lerp(new THREE.Color(0x6f8a3a), (1 - smoothstep(8, 14, dc)) * 0.35);
+      // the mountain: rocky up high, snow on top
+      if (Math.hypot(x - MOUNTAIN.x, z - MOUNTAIN.z) < MOUNTAIN.r) { col.lerp(rock, smoothstep(8, 13, h) * 0.85); col.lerp(snowCol, smoothstep(15, 18.5, h)); }
       // pits: rocky, darkening walls
       if (h < -0.8) col.lerp(rock, 0.9).multiplyScalar(Math.max(0.15, 1 + h / 24));
       col.multiplyScalar(0.92 + n2 * 0.16);
@@ -385,10 +388,50 @@ export class World {
   }
 
   // -------------------------------------------------------------------------
+  /** On top of the snowy mountain: a flag, a snowman, a treasure chest and a pile of rocks. */
+  private buildMountainTop() {
+    const M = MOUNTAIN, y = terrainHeight(M.x, M.z);
+    const g = new THREE.Group(); g.position.set(M.x, y, M.z); this.scene.add(g);
+    const mat = (c: number, r = 0.8) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
+    const add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, yy: number, z: number) => { const o = new THREE.Mesh(geo, m); o.position.set(x, yy, z); o.castShadow = true; g.add(o); return o; };
+    // flag on a pile of rocks
+    const stone = mat(0x8a857c, 0.95);
+    for (const [x, z, s] of [[0, 0, 0.9], [0.7, 0.4, 0.6], [-0.6, 0.5, 0.55], [0.2, -0.7, 0.6]]) add(new THREE.DodecahedronGeometry(s), stone, x, s * 0.6, z);
+    add(new THREE.CylinderGeometry(0.06, 0.06, 4.5, 8), mat(0xdddddd, 0.4), 0, 2.6, 0);
+    const flag = add(new THREE.PlaneGeometry(1.6, 1.0), new THREE.MeshStandardMaterial({ color: 0xff4a5a, side: THREE.DoubleSide }), 0.8, 4.3, 0);
+    flag.name = 'mountainFlag';
+    const star = add(new THREE.OctahedronGeometry(0.22), new THREE.MeshStandardMaterial({ color: 0xffd34a, emissive: 0xffb020, emissiveIntensity: 0.6 }), 0.8, 4.3, 0.03);
+    star.scale.z = 0.3;
+    this.collision.add({ kind: 'cyl', x: M.x, z: M.z, r: 1.0, top: y + 1.2 });
+    // a snowman
+    const snow = mat(0xffffff, 0.9);
+    const sx = -2.8, sz = 1.2;
+    add(new THREE.SphereGeometry(0.75, 16, 12), snow, sx, 0.65, sz);
+    add(new THREE.SphereGeometry(0.55, 16, 12), snow, sx, 1.6, sz);
+    add(new THREE.SphereGeometry(0.4, 16, 12), snow, sx, 2.35, sz);
+    const nose = add(new THREE.ConeGeometry(0.08, 0.4, 8), mat(0xff8a2a), sx, 2.35, sz + 0.45); nose.rotation.x = Math.PI / 2;
+    for (const dx of [-0.13, 0.13]) add(new THREE.SphereGeometry(0.05, 8, 6), mat(0x222222), sx + dx, 2.47, sz + 0.35);
+    for (const k of [0, 1, 2]) add(new THREE.SphereGeometry(0.06, 8, 6), mat(0x222222), sx, 1.4 + k * 0.2, sz + 0.53);
+    add(new THREE.CylinderGeometry(0.3, 0.3, 0.45, 14), mat(0x2a2a3a), sx, 2.9, sz);
+    add(new THREE.CylinderGeometry(0.45, 0.45, 0.05, 14), mat(0x2a2a3a), sx, 2.68, sz);
+    const scarf = add(new THREE.TorusGeometry(0.42, 0.09, 8, 16), mat(0xd8303a), sx, 2.0, sz); scarf.rotation.x = Math.PI / 2;
+    this.collision.add({ kind: 'cyl', x: M.x + sx, z: M.z + sz, r: 0.8, top: y + 3 });
+    // the treasure chest
+    const wood = mat(0x8a5a2a), goldM = new THREE.MeshStandardMaterial({ color: 0xffc83a, metalness: 0.7, roughness: 0.3 });
+    const cx = 2.6, cz = 1.6;
+    add(new THREE.BoxGeometry(1.2, 0.7, 0.8), wood, cx, 0.35, cz);
+    const lid = add(new THREE.CylinderGeometry(0.4, 0.4, 1.2, 12, 1, false, 0, Math.PI), wood, cx, 0.7, cz); lid.rotation.z = Math.PI / 2;
+    add(new THREE.BoxGeometry(1.24, 0.12, 0.84), goldM, cx, 0.62, cz);
+    add(new THREE.BoxGeometry(0.2, 0.25, 0.1), goldM, cx, 0.55, cz + 0.42);
+    this.collision.add({ kind: 'box', minX: M.x + cx - 0.6, maxX: M.x + cx + 0.6, minZ: M.z + cz - 0.4, maxZ: M.z + cz + 0.4, top: y + 1.1 });
+  }
+
+  // -------------------------------------------------------------------------
   private keepClear(x: number, z: number, extra = 0): boolean {
     if (nearSecret(x, z, extra)) return true;   // secret doors and their maps
     if (Math.hypot(x + 12, z + 7) < 4 + extra) return true;   // the Magic Zoo hut
     if (Math.hypot(x, z) < 16 + extra) return true; // clearing
+    if (Math.hypot(x - MOUNTAIN.x, z - MOUNTAIN.z) < MOUNTAIN.top + 3 + extra) return true; // the mountain top
     for (const p of FRIEND_SPOTS) if (Math.hypot(x - p.x, z - (p.z + 1)) < 6.5 + extra) return true; // friends' houses in the forest
     if (Math.abs(z - pathZ(x)) < 3.2 + extra) return true;
     if (Math.abs(Math.abs(x) - WORLD.zoneEdge) < 3 + extra) return true;
