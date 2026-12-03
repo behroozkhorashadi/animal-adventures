@@ -424,7 +424,7 @@ export class Game {
         case 'ArrowUp': case 'ArrowDown': case 'ArrowLeft': case 'ArrowRight': if (this.seat) this.standUp(); break;
         case 'KeyC': this.cam.reset(this.yaw); break;
         case 'KeyE': this.quickEat(); break;
-        case 'KeyY': this.audio.click(); this.openPause('code'); break;   // type a secret code
+        case 'KeyY': if (this.board || this.onSnow()) this.toggleBoard(); else { this.audio.click(); this.openPause('code'); } break;   // snowboard on snow, otherwise type a secret code
         case 'KeyM': this.collectEggs(); break;
         case 'KeyT': this.throwBall(); break;
         case 'KeyK': this.keepRiddenHorse(); break;
@@ -874,7 +874,8 @@ export class Game {
       this.yaw += d * Math.min(1, PHYSICS.turnSpeed * dt);
       if (this.save.cameraFollow && !this.respawning) this.cam.followBehind(dt, this.yaw);
     }
-    const vel = mv.multiplyScalar(speed);
+    let vel = mv.multiplyScalar(speed);
+    if (this.board) vel = this.boardMove(dt, mv);
     if (this.lunge) {
       vel.addScaledVector(this.lunge.dir, 7);
       this.lunge.time -= dt;
@@ -994,7 +995,9 @@ export class Game {
 
     // ---- visuals
     this.rig.root.position.copy(this.pos);
-    this.rig.root.rotation.x = 0;
+    this.rig.root.rotation.x = 0; this.rig.root.rotation.z = 0;
+    if (this.board && (this.regionKey() !== 'world' || this.swimming || this.riding || this.respawning)) this.toggleBoard();
+    if (this.board) this.placeBoard();
     if (this.pos.y < 0 && zoneAt(this.pos.x, this.pos.z) === 'swamp') this.rig.root.position.y = Math.max(this.pos.y, -0.25);
     this.rig.root.rotation.y = this.yaw;
     if (this.riding) {
@@ -1005,7 +1008,7 @@ export class Game {
       this.rig.root.position.x -= Math.sin(this.yaw) * 0.1; this.rig.root.position.z -= Math.cos(this.yaw) * 0.1;
     }
     animateRig(this.rig, dt, {
-      speed: this.riding ? 0 : this.speedNow, airborne: !this.grounded && !this.riding,
+      speed: this.riding || this.board ? 0 : this.speedNow, airborne: !this.grounded && !this.riding,
       attack: this.attack?.kind ?? null, attackT: this.attack?.t ?? 0, windup: 0,
     });
     if (this.riding) for (const l of this.rig.legs) { l.pivot.rotation.x = -1.2; l.pivot.rotation.z = (l.phase ? -1 : 1) * 0.35; }   // legs astride the horse
@@ -4999,6 +5002,70 @@ export class Game {
     ];
     this.audio.click();
     toast(sights[Math.floor(Math.random() * sights.length)], 'good', 3400);
+  }
+  // ---- SNOWBOARD: press Y on snow (the Snowy Mountain or Antarctica) ----
+  private board: THREE.Group | null = null;
+  private boardVel = new THREE.Vector2();
+  private boardOffSnow = 0;
+  private onSnow(): boolean {
+    if (this.swimming || this.riding || this.seat || this.inTank || this.captive) return false;
+    if (this.regionKey() !== 'world') return false;
+    const M = MOUNTAIN;
+    if (Math.hypot(this.pos.x - M.x, this.pos.z - M.z) < M.r - 2) return true;
+    return this.pos.z > 200 && this.pos.z < 500 && terrainHeight(this.pos.x, this.pos.z) > 0.2;   // Antarctica
+  }
+  private toggleBoard() {
+    if (this.board) {
+      this.board.removeFromParent(); this.board.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } });
+      this.board = null; this.boardVel.set(0, 0);
+      toast('🏂 You hop off your snowboard.', 'good', 1600);
+      return;
+    }
+    const g = new THREE.Group();
+    const deck = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 1.9, 4, 12), new THREE.MeshStandardMaterial({ color: 0x2a9df4, roughness: 0.4 }));
+    deck.rotation.x = Math.PI / 2; deck.scale.set(1, 1, 0.18); deck.castShadow = true; g.add(deck);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 2.1), new THREE.MeshStandardMaterial({ color: 0xffd34a, emissive: 0xff9a20, emissiveIntensity: 0.3 }));
+    stripe.position.y = 0.08; g.add(stripe);
+    this.scene.add(g); this.board = g; this.boardOffSnow = 0;
+    this.boardVel.set(Math.sin(this.yaw), Math.cos(this.yaw)).multiplyScalar(Math.min(this.speedNow, 4));
+    this.audio.celebrate();
+    toast('🏂 Snowboard time! Downhill is fast. Steer with the arrows, jump with Space, and press Y to hop off.', 'good', 3400);
+  }
+  /** Sliding: hills pull you down, the arrows steer, and you glide (no stopping right away!). */
+  private boardMove(dt: number, steer: THREE.Vector3): THREE.Vector3 {
+    const x = this.pos.x, z = this.pos.z, e = 0.6;
+    const gx = (terrainHeight(x + e, z) - terrainHeight(x - e, z)) / (2 * e);
+    const gz = (terrainHeight(x, z + e) - terrainHeight(x, z - e)) / (2 * e);
+    const v = this.boardVel;
+    if (this.grounded) { v.x -= gx * 16 * dt; v.y -= gz * 16 * dt; }
+    v.x += steer.x * 9 * dt; v.y += steer.z * 9 * dt;
+    const snow = this.onSnow();
+    this.boardOffSnow = snow ? 0 : this.boardOffSnow + dt;
+    v.multiplyScalar(Math.max(0, 1 - (snow ? 0.35 : 2.5) * dt));
+    const sp = v.length();
+    if (sp > 20) v.multiplyScalar(20 / sp);
+    if (sp > 1.2) {
+      let d = Math.atan2(v.x, v.y) - this.yaw;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      this.yaw += d * Math.min(1, 6 * dt);
+      if (this.save.cameraFollow) this.cam.followBehind(dt, this.yaw);
+    }
+    if (this.grounded && sp > 7 && this.dustTimer <= 0) { this.dustTimer = 0.12; this.dust(3); }
+    // off the snow and nearly stopped: the board comes off by itself
+    if (this.boardOffSnow > 0.6 && sp < 1.5) this.toggleBoard();
+    return new THREE.Vector3(v.x, 0, v.y);
+  }
+  private placeBoard() {
+    const b = this.board!;
+    b.position.set(this.pos.x, this.pos.y + 0.07, this.pos.z);
+    b.rotation.set(0, this.yaw, 0);
+    // tip the board along the slope
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    const ahead = terrainHeight(this.pos.x + fx * 0.8, this.pos.z + fz * 0.8), behind = terrainHeight(this.pos.x - fx * 0.8, this.pos.z - fz * 0.8);
+    if (this.grounded) b.rotateX(-Math.atan2(ahead - behind, 1.6));
+    this.rig.root.position.y += 0.16;
+    this.rig.root.rotation.z = Math.sin(this.realTime * 3) * 0.04;   // a little wobble for balance
   }
   /** Things to do on top of the snowy mountain. */
   private mountainAction(): { label: string; fn: () => void } | null {
