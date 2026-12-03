@@ -38,6 +38,7 @@ export interface SaveData {
   mode?: 1 | 2;                    // game mode 2 = fast & hard
   secretMaps?: string[];          // secret maps you've found
   secretsOpened?: string[];       // secret doors you've unlocked
+  infiniteCoins?: boolean;        // secret code INFINITY: buying never uses up coins
   treehouseChest?: string;       // the date you last found coins in the treehouse toy chest
   secretChests?: string[];        // treasure chests you've opened   // wild animals you caught (live in your upstairs Pet Room)
   girl: boolean;                  // you play as a girl animal

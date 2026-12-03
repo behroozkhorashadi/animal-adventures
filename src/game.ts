@@ -1238,7 +1238,7 @@ export class Game {
   handleDefeat(reason: 'battle' | 'fall' | 'caught' | 'dino') {
     if (this.respawning) return;
     this.respawning = true;
-    const penalty = Math.min(REWARDS.defeatPenalty, this.save.coins);
+    const penalty = this.save.infiniteCoins ? 0 : Math.min(REWARDS.defeatPenalty, this.save.coins);
     this.save.coins -= penalty;
     for (const o of this.opps) if (o.aggro || o.state === 'warn') o.calmDown();
     for (const hu of this.humans) hu.calmDown();
@@ -5131,7 +5131,7 @@ export class Game {
     $('sp-row').classList.toggle('ready', ready);
     $('special-ready').hidden = !ready || !!this.modal;
     $('home-hint').hidden = this.hp > this.maxHp * 0.35 || this.bagTotal() === 0 || !!this.modal;
-    this.setText('coin-count', String(this.save.coins));
+    this.setText('coin-count', this.save.infiniteCoins ? '∞' : String(this.save.coins));
     this.setText('bag-count', String(this.bagTotal()));
     const tod = this.world.timeOfDay;
     const nightNow = tod >= 0.6 && tod < 0.97;
@@ -5179,7 +5179,7 @@ export class Game {
   private head(title: string, showWallet = true) {
     const h = el('div', { class: 'modal-head' }, el('h2', { text: title }));
     const right = el('div', { class: 'hud-row' });
-    if (showWallet) right.append(el('div', { class: 'wallet', html: `${coinPrice(this.save.coins)}` }));
+    if (showWallet) right.append(el('div', { class: 'wallet', html: this.save.infiniteCoins ? '<span class="coin-icon"></span>∞' : `${coinPrice(this.save.coins)}` }));
     right.append(button('✕ Close', 'close-btn', () => { this.audio.click(); this.closeModal(); }));
     h.append(right);
     return h;
@@ -5309,7 +5309,7 @@ export class Game {
       } else if (!this.animalUnlocked(s)) {
         pane.append(el('p', { class: 'preview-msg bad', text: `🔒 To unlock: ${d.unlockText}` }), el('div', { class: 'stats', text: this.unlockProgress(s) }));
       } else {
-        const can = this.save.coins >= d.cost;
+        const can = this.canAfford(d.cost);
         actions.append(button(`Buy for ${coinPrice(d.cost)}`, 'btn-shop', () => {
           if (this.buyAnimal(s)) this.shopMsg = { text: `The ${d.name} is yours! ${this.atHome ? 'Press "Play as" to switch.' : 'Switch at home with the Animals button.'}`, cls: 'good' };
           rerender();
@@ -5327,7 +5327,7 @@ export class Game {
       if (equipped) pane.append(el('p', { class: 'preview-msg good', text: 'Wearing this skin' }));
       else if (owned) actions.append(button('Wear this skin', 'btn-green', () => { this.equipSkin(k.id); this.shopMsg = { text: 'Looking good!', cls: 'good' }; rerender(); }));
       else {
-        const can = this.save.coins >= k.cost;
+        const can = this.canAfford(k.cost);
         actions.append(button(`Buy for ${coinPrice(k.cost)}`, 'btn-shop', () => { if (this.buySkin(k.id)) this.shopMsg = { text: 'Skin bought and equipped!', cls: 'good' }; rerender(); }, !can));
         if (!can) pane.append(el('p', { class: 'preview-msg bad', text: need(k.cost) }));
       }
@@ -5344,7 +5344,7 @@ export class Game {
       }
       else if (tier > this.save.homeTier + 1) pane.append(el('p', { class: 'preview-msg bad', text: `🔒 Buy the ${HOMES[tier - 1].name} first.` }));
       else {
-        const can = this.save.coins >= hm.cost;
+        const can = this.canAfford(hm.cost);
         actions.append(button(`Buy for ${coinPrice(hm.cost)}`, 'btn-shop', () => { if (this.buyHome(tier)) this.shopMsg = { text: `Your ${hm.name} is ready at home!`, cls: 'good' }; rerender(); }, !can));
         if (!can) pane.append(el('p', { class: 'preview-msg bad', text: need(hm.cost) }));
       }
@@ -5359,9 +5359,11 @@ export class Game {
   }
 
   // ---------------- purchases (each deducts exactly once) ----------------
+  /** Can you buy something that costs this much? (Always yes with infinite coins.) */
+  canAfford(cost: number) { return !!this.save.infiniteCoins || this.save.coins >= cost; }
   private spend(cost: number): boolean {
-    if (!Number.isFinite(cost) || cost < 0 || this.save.coins < cost) { this.audio.denied(); return false; }
-    this.save.coins -= cost;
+    if (!Number.isFinite(cost) || cost < 0 || !this.canAfford(cost)) { this.audio.denied(); return false; }
+    if (!this.save.infiniteCoins) this.save.coins -= cost;
     return true;
   }
   buyAnimal(s: Species): boolean {
@@ -5726,6 +5728,16 @@ export class Game {
   /** Secret codes typed in Menu → Secret code. RAINBOW gives you every home up to the Rainbow Palace and moves you in. */
   redeemCode(raw: string): boolean {
     const code = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code === 'INFINITY' || code === 'INFINITE') {
+      this.closeModal();
+      this.save.infiniteCoins = !this.save.infiniteCoins; this.persist();
+      if (this.save.infiniteCoins) {
+        this.audio.celebrate(); this.audio.coin();
+        const stop = confetti($('app')); setTimeout(stop, 4000);
+        toast('♾️ Infinite coins! Buy anything you want in the Shop. (Type INFINITY again to turn it off.)', 'good', 4000);
+      } else toast('🪙 Infinite coins are off. You\'re back to your normal coins.', 'good', 3000);
+      return true;
+    }
     if (code !== 'RAINBOW') return false;
     const top = HOMES.length - 1;
     this.closeModal();
