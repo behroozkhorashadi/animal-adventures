@@ -9,13 +9,19 @@ import { PLAYER_ANIMALS, Species, skinById, defaultSkin } from './config';
 export const EMOTES = ['👋 Hi!', '😄 Hehe!', '❤️ Love it!', '🎉 Yay!', '🏃 Follow me!', '🎮 Let\'s play!', '😮 Wow!', '👀 Over here!'];
 
 export interface LocalState { name: string; girl: boolean; species: Species; skin: string; x: number; y: number; z: number; yaw: number; speed: number; swim: boolean; region: string }
+interface RoomPeer { peer: string; isMe: boolean; sameTab?: boolean; presence: Readonly<Record<string, unknown>>; updatedAt: number }
 interface Room {
   presence(patch: Record<string, unknown>): Promise<void>;
-  peers(): readonly { peer: string; isMe: boolean; presence: Readonly<Record<string, unknown>>; updatedAt: number }[];
-  onPeers(h: (c: { peers: readonly { peer: string; isMe: boolean; presence: Readonly<Record<string, unknown>> }[] }) => void, e?: (err: { code: string }) => void): () => void;
+  peers(): readonly RoomPeer[];
+  onPeers(h: (c: { peers: readonly RoomPeer[] }) => void, e?: (err: { code: string }) => void): () => void;
   connected(): boolean;
 }
+/** A coin present on its way to someone playing on another computer. */
+interface Gift { i: string; t: string; a: number; at: number; name: string }
+/** Biggest present one gift can carry (keeps a bad message from handing out millions). */
+const MAX_GIFT = 1000;
 interface Other {
+  name: string; species: Species;
   rig: AnimalRig; key: string; tag: THREE.Sprite; bubble: THREE.Sprite | null; bubbleUntil: number; lastEmoteAt: number;
   x: number; y: number; z: number; yaw: number; tx: number; ty: number; tz: number; tyaw: number; speed: number; swim: boolean; seenAt: number;
 }
@@ -47,6 +53,13 @@ export class Multiplayer {
   /** Called when the number of other players changes. */
   onCount?: (n: number) => void;
   onJoin?: (name: string) => void;
+  /** Someone on another computer sent you coins. */
+  onGift?: (from: string, amount: number) => void;
+  /** Your coins reached them (true), or couldn't and come back to you (false). */
+  onGiftDone?: (to: string, amount: number, delivered: boolean) => void;
+  private gifts: Gift[] = [];
+  private acks: string[] = [];
+  private seenGifts = new Set<string>();
 
   constructor(private scene: THREE.Scene) {
     const w = window as unknown as { claude?: { use?: (n: string) => Promise<unknown> } };
@@ -58,6 +71,19 @@ export class Multiplayer {
     }).catch(() => { /* playing alone is fine */ });
   }
   get online() { return !!this.room; }
+  /** Everyone else playing right now (on any computer), for the Send coins list. */
+  players(): { peer: string; name: string; species: Species }[] {
+    return [...this.others.entries()].map(([peer, o]) => ({ peer, name: o.name, species: o.species }));
+  }
+  /** Send coins to someone playing right now. The caller has already taken them out of your wallet. */
+  giveCoins(peer: string, amount: number): boolean {
+    const o = this.others.get(peer);
+    const a = Math.floor(amount);
+    if (!this.room || !o || a < 1 || a > MAX_GIFT) return false;
+    this.gifts = [...this.gifts, { i: Math.random().toString(36).slice(2, 10), t: peer, a, at: Date.now(), name: o.name }].slice(-5);
+    this.lastSent = '';   // send right away
+    return true;
+  }
   /** Say something (from the fixed list) above your head, for everyone to see. */
   emote(i: number, me: AnimalRig, now: number) {
     const text = EMOTES[i]; if (!text) return;
@@ -78,11 +104,28 @@ export class Multiplayer {
     if (!this.room) return;
     const seen = new Set<string>();
     let joinedName = '';
-    for (const p of this.room.peers()) {
-      if (p.isMe) continue;
+    const peers = this.room.peers();
+    // only this window is "me": a brother or sister signed into the same account on another computer still counts as someone else
+    const meTab = (p: RoomPeer) => (p.sameTab ?? p.isMe);
+    const myPeer = peers.find(meTab)?.peer ?? '';
+    for (const p of peers) {
+      if (meTab(p)) continue;
       const pr = p.presence || {};
       if (pr.v !== 1) continue;   // not in the game yet
       seen.add(p.peer);
+      // coins someone sent to this window
+      const fromName = str(pr.n, 16) || 'A friend';
+      if (myPeer && Array.isArray(pr.gf)) for (const g of pr.gf.slice(0, 5) as Record<string, unknown>[]) {
+        const id = str(g?.i, 12), a = Math.floor(num(g?.a));
+        if (!id || g?.t !== myPeer || this.seenGifts.has(id) || a < 1 || a > MAX_GIFT) continue;
+        this.seenGifts.add(id); this.acks = [...this.acks, id].slice(-10); this.lastSent = '';
+        this.onGift?.(fromName, a);
+      }
+      // they got coins we sent
+      if (Array.isArray(pr.ak)) {
+        const got = this.gifts.filter((g) => g.t === p.peer && (pr.ak as unknown[]).includes(g.i));
+        if (got.length) { this.gifts = this.gifts.filter((g) => !got.includes(g)); this.lastSent = ''; for (const g of got) this.onGiftDone?.(g.name, g.a, true); }
+      }
       let sp = str(pr.sp, 20) as Species;
       if (!PLAYER_ANIMALS[sp]) sp = 'bunny';
       let skin = str(pr.sk, 40);
@@ -97,10 +140,11 @@ export class Multiplayer {
         const tag = textSprite(`${PLAYER_ANIMALS[sp].icon} ${name}`, 'rgba(60,40,120,0.85)', '#ffffff', 2.4);
         tag.position.set(0, rig.height + 0.45, 0); rig.root.add(tag);
         this.scene.add(rig.root);
-        o = { rig, key, tag, bubble: null, bubbleUntil: 0, lastEmoteAt: 0, x: num(pr.x), y: num(pr.y), z: num(pr.z), yaw: num(pr.r), tx: 0, ty: 0, tz: 0, tyaw: 0, speed: 0, swim: false, seenAt: 0 };
+        o = { name, species: sp, rig, key, tag, bubble: null, bubbleUntil: 0, lastEmoteAt: 0, x: num(pr.x), y: num(pr.y), z: num(pr.z), yaw: num(pr.r), tx: 0, ty: 0, tz: 0, tyaw: 0, speed: 0, swim: false, seenAt: 0 };
         this.others.set(p.peer, o);
         joinedName = name;
       }
+      o.name = name; o.species = sp;
       o.tx = num(pr.x, o.tx); o.ty = num(pr.y, o.ty); o.tz = num(pr.z, o.tz); o.tyaw = num(pr.r, o.tyaw);
       o.speed = Math.max(0, Math.min(20, num(pr.m))); o.swim = pr.w === true;
       o.rig.root.userData.region = str(pr.rg, 24);
@@ -109,17 +153,23 @@ export class Multiplayer {
       if (et && et !== o.lastEmoteAt && EMOTES.includes(etext)) { o.lastEmoteAt = et; o.rig.root.userData.pendingEmote = etext; }
     }
     for (const [k, o] of this.others) if (!seen.has(k)) { this.removeOther(o); this.others.delete(k); }
+    // they left before the coins arrived: give them back
+    const lost = this.gifts.filter((g) => !seen.has(g.t));
+    if (lost.length) { this.gifts = this.gifts.filter((g) => !lost.includes(g)); this.lastSent = ''; for (const g of lost) this.onGiftDone?.(g.name, g.a, false); }
     this.onCount?.(this.others.size);
     if (joinedName) this.onJoin?.(joinedName);
   }
   /** Every frame: tell everyone where you are (a few times a second), and move the others smoothly. */
   update(dt: number, now: number, me: LocalState, myRig: AnimalRig) {
     if (this.myBubble && now > this.myBubbleUntil) { this.myBubble.removeFromParent(); this.myBubble = null; }
+    // nobody answered for 30 seconds: the coins come back
+    const stale = this.gifts.filter((g) => Date.now() - g.at > 30000);
+    if (stale.length) { this.gifts = this.gifts.filter((g) => !stale.includes(g)); this.lastSent = ''; for (const g of stale) this.onGiftDone?.(g.name, g.a, false); }
     if (this.room) {
       const t = performance.now();
       if (t - this.sentAt > 110) {
         const r2 = (v: number) => Math.round(v * 100) / 100;
-        const pres = { v: 1, n: me.name.slice(0, 16), g: me.girl, sp: me.species, sk: me.skin, x: r2(me.x), y: r2(me.y), z: r2(me.z), r: r2(me.yaw), m: r2(me.speed), w: me.swim, rg: me.region, e: this.myEmote.text, et: this.myEmote.at };
+        const pres = { v: 1, n: me.name.slice(0, 16), g: me.girl, sp: me.species, sk: me.skin, x: r2(me.x), y: r2(me.y), z: r2(me.z), r: r2(me.yaw), m: r2(me.speed), w: me.swim, rg: me.region, e: this.myEmote.text, et: this.myEmote.at, gf: this.gifts.map((g) => ({ i: g.i, t: g.t, a: g.a })), ak: this.acks };
         const s = JSON.stringify(pres);
         if (s !== this.lastSent) { this.lastSent = s; this.sentAt = t; void this.room.presence(pres).catch(() => { /* try again next time */ }); }
       }

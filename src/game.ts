@@ -168,6 +168,15 @@ export class Game {
     this.playroom = new PlayRoom(this.scene, this.world.collision);
     this.net = new Multiplayer(this.scene);
     this.net.onCount = (n) => { const c = $('online-chip'); c.hidden = !this.net.online; c.textContent = n ? `👥 ${n + 1} playing` : '👥 Just you'; $('btn-emote').hidden = !this.net.online; };
+    this.net.onGift = (from, amount) => {
+      this.save.coins += amount; this.persist(); this.audio.celebrate();
+      this.effects.push(sparkleBurst(this.scene, this.pos.clone().setY(this.pos.y + 1.2), 0xffd34a, 30));
+      toast(`🎁 ${from} sent you ${amount} coin${amount === 1 ? '' : 's'}! 🪙 Say thank you with 👋 Say!`, 'gold', 4200);
+    };
+    this.net.onGiftDone = (to, amount, delivered) => {
+      if (delivered) toast(`💛 ${to} got your ${amount} coin${amount === 1 ? '' : 's'}!`, 'good', 3000);
+      else { this.save.coins += amount; this.persist(); toast(`↩️ Your ${amount} coin${amount === 1 ? '' : 's'} couldn't reach ${to}, so they came back to you.`, 'bad', 3600); }
+    };
     this.net.onJoin = (name) => { if (this.started) toast(`👋 ${name} joined the game! Say hi with the 👋 Say button.`, 'gold', 3200); };
     this.aquarium = new Aquarium(this.scene, this.world.collision);
     this.aquarium.onFetch = (i) => { const q = (this.save.aquarium ?? [])[i]; if (!q) return; this.audio.squeak(); toast(`🎾 ${q.name} won the race and brought the ball back! Throw it again (T)!`, 'good', 2200); };
@@ -2003,7 +2012,11 @@ export class Game {
   /** Send some of your coins to another player. */
   openSendCoins() {
     const P = getProfiles(), me = activeProfile();
-    const others = P.list.filter((q) => q.id !== me.id);
+    // people playing right now on another computer, then the other players on this one
+    const others: { id: string; name: string; label: string; online?: string }[] = [
+      ...this.net.players().map((q) => ({ id: 'net:' + q.peer, name: q.name, label: `${PLAYER_ANIMALS[q.species]?.icon ?? '🐾'} ${q.name} (playing now)`, online: q.peer })),
+      ...P.list.filter((q) => q.id !== me.id).map((q) => ({ id: q.id, name: q.name, label: `${q.girl ? '👧' : '👦'} ${q.name}` })),
+    ];
     let to = others[0]?.id ?? '', amount = Math.min(5, this.save.coins);
     this.openModal('players', (box) => {
       const draw = () => {
@@ -2011,12 +2024,12 @@ export class Game {
         box.append(this.head('🪙 Send coins', true));
         const body = el('div', { class: 'modal-body' });
         if (!others.length) {
-          body.append(el('p', { text: 'There\'s nobody else to send coins to yet! Add another player first: tap your name at the top-left, then "➕ Add a new player".' }));
+          body.append(el('p', { text: 'There\'s nobody else to send coins to yet! When someone is playing the game on another computer at the same time, they show up here. Or add another player on this computer: tap your name at the top-left, then "➕ Add a new player".' }));
           box.append(body); return;
         }
         body.append(el('p', { text: `You have ${this.save.coins} coins. Who do you want to send coins to?` }));
         const who = el('div', { class: 'action-row', style: 'flex-wrap:wrap' });
-        for (const q of others) who.append(button(`${q.id === to ? '✅ ' : ''}${q.girl ? '👧' : '👦'} ${q.name}`, q.id === to ? 'btn-green btn-small' : 'btn-small', () => { to = q.id; draw(); }));
+        for (const q of others) who.append(button(`${q.id === to ? '✅ ' : ''}${q.label}`, q.id === to ? 'btn-green btn-small' : 'btn-small', () => { to = q.id; draw(); }));
         body.append(who);
         body.append(el('p', { text: 'How many coins?' }));
         const amt = el('div', { class: 'action-row', style: 'flex-wrap:wrap;align-items:center' });
@@ -2025,16 +2038,24 @@ export class Game {
         amt.append(button('➕', 'btn-small', () => { amount = Math.min(this.save.coins, amount + 1); draw(); }, amount >= this.save.coins));
         for (const n of [1, 5, 10, 25, 50, 100]) if (n <= this.save.coins) amt.append(button(String(n), n === amount ? 'btn-green btn-small' : 'btn-small', () => { amount = n; draw(); }));
         body.append(amt);
-        const name = others.find((q) => q.id === to)?.name ?? '';
+        const target = others.find((q) => q.id === to);
+        const name = target?.name ?? '';
         const can = this.save.coins > 0 && amount > 0 && amount <= this.save.coins;
         body.append(el('div', { class: 'action-row' }, button(can ? `🎁 Send ${amount} coin${amount === 1 ? '' : 's'} to ${name}` : '🪙 You don\'t have any coins to send yet', 'btn-shop', () => {
-          if (!can) return;
+          if (!can || !target) return;
+          if (target.online) {
+            if (!this.net.giveCoins(target.online, amount)) { toast(`😕 ${name} isn't playing right now. Try again!`, 'bad', 2400); return; }
+            this.save.coins -= amount; this.persist(); this.audio.coin?.();
+            this.closeModal();
+            toast(`🎁 Sending ${amount} coin${amount === 1 ? '' : 's'} to ${name}…`, 'good', 2400);
+            return;
+          }
           if (!sendCoins(to, me.name, amount)) { toast('😕 Couldn\'t send the coins. Try again!', 'bad', 2000); return; }
           this.save.coins -= amount; this.persist(); this.audio.coin?.();
           this.closeModal();
           toast(`🎁 You sent ${amount} coin${amount === 1 ? '' : 's'} to ${name}! They'll get them next time they play. 💛`, 'good', 3600);
         }, !can)));
-        body.append(el('p', { class: 'muted', text: 'Coins can go to any player on this computer or tablet.' }));
+        body.append(el('p', { class: 'muted', text: 'Coins can go to anyone playing right now on another computer, or to any player on this computer or tablet.' }));
         box.append(body);
       };
       draw();
