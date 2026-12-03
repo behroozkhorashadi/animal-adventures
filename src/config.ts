@@ -281,7 +281,8 @@ export const HOMES = [
   { name: 'Large Animal Lodge', cost: 240, blurb: 'A huge lodge with two floors and lanterns!' },
   { name: 'Treehouse Mansion', cost: 1000, blurb: 'The lodge PLUS a giant tree with a treehouse on top and a rope ladder!' },
   { name: 'Crystal Castle', cost: 2500, blurb: 'A real castle with four towers, flags and glowing crystals!' },
-  { name: 'Rainbow Palace', cost: 5000, blurb: 'The fanciest home of all: golden domes, a rainbow and a fountain!' },
+  { name: 'Rainbow Palace', cost: 5000, blurb: 'Golden domes, a rainbow and a fountain!' },
+  { name: 'Grand Mansion', cost: 7500, blurb: 'The biggest home of all: three floors, tall white columns, a golden door, wings and a swimming pool!' },
 ];
 
 // --- Skins (appearance only — never change stats) ------------------------------

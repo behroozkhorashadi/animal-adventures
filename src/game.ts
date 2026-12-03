@@ -5782,7 +5782,7 @@ export class Game {
     this.showStart();
   }
 
-  /** Secret codes typed in Menu → Secret code. RAINBOW gives you every home up to the Rainbow Palace and moves you in. */
+  /** Secret codes typed in Menu → Secret code. RAINBOW gives you every home up to the Rainbow Palace and moves you in; MANSION does the same for the Grand Mansion. */
   redeemCode(raw: string): boolean {
     const code = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (code === 'INFINITY' || code === 'INFINITE') {
@@ -5795,12 +5795,24 @@ export class Game {
       } else toast('🪙 Infinite coins are off. You\'re back to your normal coins.', 'good', 3000);
       return true;
     }
+    if (code === 'MANSION') {
+      const tier = HOMES.findIndex((h) => h.name === 'Grand Mansion');
+      this.closeModal();
+      if (this.liveTier === tier) { toast('🏛️ You already live in the Grand Mansion!', 'good'); return true; }
+      if (this.indoors) this.exitHouse();
+      this.save.homeTier = Math.max(this.save.homeTier, tier); this.save.liveIn = tier;
+      this.setHome(tier);
+      this.audio.celebrate(); this.persist();
+      const stop = confetti($('app')); setTimeout(stop, 4000);
+      toast('🏛️ Secret code! The Grand Mansion is yours (and every other home too). Go home to see it!', 'good', 4200);
+      return true;
+    }
     if (code !== 'RAINBOW') return false;
-    const top = HOMES.length - 1;
+    const top = HOMES.findIndex((h) => h.name === 'Rainbow Palace');
     this.closeModal();
-    if (this.save.homeTier >= top) { toast('🌈 You already have the Rainbow Palace!', 'good'); return true; }
+    if (this.liveTier === top) { toast('🌈 You already live in the Rainbow Palace!', 'good'); return true; }
     if (this.indoors) this.exitHouse();
-    this.save.homeTier = top; this.save.liveIn = top;
+    this.save.homeTier = Math.max(this.save.homeTier, top); this.save.liveIn = top;
     this.setHome(top);
     this.audio.celebrate(); this.persist();
     const stop = confetti($('app')); setTimeout(stop, 4000);

@@ -95,9 +95,67 @@ export function buildHome(tier: number): HomeBuild {
     for (const x of [-1.5, 1.5]) cylinder(g, wood, 0.1, 2.2, x, 1.7, 4.0);
     box(g, std(0xffffff, roofTexture(0x5c6b3a)), 3.8, 0.12, 2.0, 0, 2.85, 3.3);
     halfW = 3.1; halfD = 2.6;
+  } else if (tier === 7) {
+    // Grand Mansion: three white floors, a column porch, two wings, a pool
+    const wallM = std(0xfbf6ec, null, 0.7);
+    const trim = std(0xffffff, null, 0.5);
+    const stone = std(0xffffff, stoneTexture(0xb8b2a6));
+    const slate = std(0xffffff, roofTexture(0x3f4a5e));
+    const gold = new THREE.MeshStandardMaterial({ color: 0xffc83a, metalness: 0.7, roughness: 0.25 });
+    box(g, stone, 9.4, 1.2, 7.4, 0, 0.6, 0);
+    box(g, wallM, 9, 5.4, 7, 0, 3.9, 0);
+    box(g, trim, 9.3, 0.25, 7.3, 0, 4.0, 0);            // line between the floors
+    box(g, trim, 9.4, 0.3, 7.4, 0, 6.65, 0);
+    box(g, wallM, 8, 2.4, 6, 0, 7.8, 0);                // top floor
+    roof(g, slate, 8, 6, 2.4, 9.0, 0.5);
+    for (const x of [-3.2, 3.2]) { box(g, stone, 0.9, 2.6, 0.9, x, 10.3, -1.5); box(g, trim, 1.1, 0.2, 1.1, x, 11.6, -1.5); }
+    // wings
+    for (const sx of [-1, 1]) {
+      box(g, stone, 3.2, 0.6, 5.4, sx * 6, 0.3, 0.2);
+      box(g, wallM, 3, 4.2, 5, sx * 6, 2.7, 0.2);
+      box(g, trim, 3.2, 0.25, 5.2, sx * 6, 4.85, 0.2);
+      const r = roof(g, slate, 5, 3, 1.5, 4.95, 0.3);
+      r.rotation.y = Math.PI / 2; r.position.x = sx * 6; r.position.z = 0.2;
+      for (const y of [1.9, 3.7]) windowPane(g, 0.8, 1.0, sx * 6, y, 2.73);
+      windowPane(g, 0.8, 1.0, sx * 7.53, 2.8, 0.2, Math.PI / 2);
+    }
+    // windows on every floor
+    for (const x of [-3.5, -2.2, 2.2, 3.5]) windowPane(g, 0.8, 1.2, x, 2.7, 3.53);
+    for (const x of [-3.5, -2.2, -0.75, 0.75, 2.2, 3.5]) windowPane(g, 0.8, 1.2, x, 5.2, 3.53);
+    for (const x of [-2.8, -1.4, 0, 1.4, 2.8]) windowPane(g, 0.7, 0.9, x, 7.8, 3.03);
+    // round window in the roof
+    const ow = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.08, 8, 20), gold); ow.position.set(0, 9.9, 3.0); g.add(ow);
+    // golden front door, porch and steps
+    box(g, gold, 1.9, 2.7, 0.08, 0, 2.55, 3.51);
+    box(g, std(0x2f4a8a, null, 0.5), 1.6, 2.4, 0.1, 0, 2.4, 3.53).name = 'door';
+    box(g, stone, 5.2, 0.25, 2.2, 0, 1.1, 4.6);
+    box(g, stone, 2.2, 0.25, 0.8, 0, 0.6, 6.0);
+    // tall white columns holding up a triangle roof
+    for (const x of [-2.2, -0.75, 0.75, 2.2]) {
+      cylinder(g, trim, 0.2, 5.2, x, 3.8, 5.3);
+      box(g, trim, 0.55, 0.2, 0.55, x, 1.3, 5.3);
+      box(g, trim, 0.55, 0.2, 0.55, x, 6.35, 5.3);
+    }
+    box(g, trim, 5.6, 0.45, 2.4, 0, 6.65, 4.6);
+    const ped = roof(g, wallM, 5.2, 2.2, 1.2, 6.85, 0.15); ped.position.z = 4.6;
+    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.28), gold); star.position.set(0, 7.3, 5.9); g.add(star);
+    // lanterns by the door
+    const lampM = new THREE.MeshStandardMaterial({ color: 0xffe0a0, emissive: 0xffb040, emissiveIntensity: 1.2 });
+    for (const x of [-1.4, 1.4]) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), lampM); l.position.set(x, 3.3, 3.75); g.add(l); }
+    // round bushes and a flag
+    const bush = std(0x3f8a3f, null, 0.9);
+    for (const x of [-3.6, 3.6, -4.6, 4.6]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 8), bush); b.position.set(x, 0.55, 4.4); b.castShadow = true; g.add(b); }
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.2, 6), std(0x777777, null, 0.4)); pole.position.set(0, 11.3, 0); g.add(pole);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.6), new THREE.MeshStandardMaterial({ color: 0x3a7ad8, side: THREE.DoubleSide })); flag.position.set(0.5, 12.05, 0); g.add(flag);
+    // swimming pool behind the left wing
+    box(g, stone, 4.6, 0.2, 3.4, -6.2, 0.1, -5.0);
+    const pool = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.06, 2.6), new THREE.MeshStandardMaterial({ color: 0x4ac8ff, emissive: 0x2a8ad8, emissiveIntensity: 0.35, roughness: 0.15 }));
+    pool.position.set(-6.2, 0.23, -5.0); g.add(pool);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.12, 8, 16), std(0xff5a5a, null, 0.6)); ring.rotation.x = Math.PI / 2; ring.position.set(-5.6, 0.3, -4.6); g.add(ring);
+    halfW = 7.6; halfD = 3.6;
   } else if (tier >= 5) {
     // Crystal Castle (5) / Rainbow Palace (6)
-    const palace = tier >= 6;
+    const palace = tier === 6;
     const wallM = palace ? std(0xfdf8f0, null, 0.6) : std(0xffffff, stoneTexture(0x9a96a8));
     const roofM = palace ? new THREE.MeshStandardMaterial({ color: 0xffc83a, metalness: 0.7, roughness: 0.25 }) : std(0x4a5ac8, null, 0.5);
     box(g, wallM, 10, 5, 6.4, 0, 2.5, -0.3);
