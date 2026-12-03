@@ -65,7 +65,7 @@ export const FLOOR2 = WALL_H + 0.2;
 const UP_H = 3.4;
 
 export interface Spot { x: number; z: number; r: number; y?: number }
-export interface Seat extends Spot { sitX: number; sitY: number; sitZ: number; yaw: number; kind: 'couch' | 'chair' | 'desk' }
+export interface Seat extends Spot { sitX: number; sitY: number; sitZ: number; yaw: number; kind: 'couch' | 'chair' | 'desk' | 'hammock' | 'beanbag'; standY?: number }
 
 export class Interior {
   group = new THREE.Group();

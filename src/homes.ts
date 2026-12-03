@@ -168,18 +168,159 @@ export function buildHome(tier: number): HomeBuild {
     for (const x of [-2.4, 2.4]) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), lampM); l.position.set(x, 3.4, 5.25); g.add(l); }
     halfW = 7.5; halfD = 3.6;
     if (tier === 4) {
-      // a giant tree behind the lodge, with a treehouse up top and a rope ladder
-      const bark = std(0xffffff, barkTexture(0x6b4f35));
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.6, 13, 14), bark); trunk.position.set(6.5, 6.5, -5); trunk.castShadow = true; g.add(trunk);
-      const leafM = std(0x4a9a3a, null, 0.9);
-      for (const [x, y, z, r] of [[6.5, 15, -5, 4], [4, 13.5, -4, 2.8], [9, 13.8, -6, 3], [6.5, 13, -2.5, 2.6]]) { const l = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), leafM); l.position.set(x, y, z); l.castShadow = true; g.add(l); }
-      box(g, wood, 6, 0.3, 5, 6.5, 10, -5);
-      box(g, std(0xffffff, plankTexture(0xc8a070, false)), 4, 2.6, 3.4, 6.5, 11.45, -5);
-      { const tr = roof(g, std(0xffffff, roofTexture(0x3a7a4a)), 4, 3.4, 1.4, 12.75, 0.3); tr.position.x = 6.5; tr.position.z = -5; }
-      windowPane(g, 0.7, 0.6, 6.5, 11.6, -3.27);
-      for (let i = 0; i < 9; i++) cylinder(g, std(0xc8a060, null, 0.9), 0.04, 1.0, 6.5, 1 + i * 1.0, -2.3, 0, Math.PI / 2);
-      for (const x of [6.0, 7.0]) cylinder(g, std(0xc8a060, null, 0.9), 0.03, 9.5, x, 5, -2.3);
+      buildTreehouse(g, wood);
     }
   }
   return { group: g, halfW, halfD };
+}
+
+// ---------------------------------------------------------------------------
+// Treehouse (Treehouse Mansion, tier 4): a real room high in a giant tree.
+// Reached by a staircase from the front yard up the right side of the lodge,
+// so you never have to go inside the lodge. All numbers are home-local.
+// ---------------------------------------------------------------------------
+export const TREEHOUSE = {
+  deckY: 8,
+  deck: { minX: 3.0, maxX: 10.2, minZ: -8.6, maxZ: -3.8 },
+  cabin: { minX: 3.6, maxX: 9.6, minZ: -8.4, maxZ: -5.0, h: 2.8 },
+  door: { minX: 5.85, maxX: 7.35 },
+  trunk: { x: 6.6, z: -6.2 },
+  stairs: { minX: 10.6, maxX: 12.0, startZ: 6.1, steps: 25, rise: 0.32, run: 0.42 },
+  landing: { minX: 10.2, maxX: 12.0, minZ: -5.8, maxZ: -3.8 },
+};
+
+type Box = { minX: number; maxX: number; minZ: number; maxZ: number; top: number; bottom?: number };
+/** Collision boxes for the treehouse, its stairs and the furniture inside (home-local). */
+export function treehouseColliders(): { boxes: Box[]; trunk: { x: number; z: number; r: number; top: number } } {
+  const T = TREEHOUSE, Y = T.deckY, C = T.cabin, S = T.stairs;
+  const wallTop = Y + 3, wb = Y - 0.1;
+  const boxes: Box[] = [
+    { ...T.deck, top: Y, bottom: Y - 0.4 },
+    { ...T.landing, top: Y, bottom: Y - 0.4 },
+    // cabin walls (a doorway in the front)
+    { minX: C.minX, maxX: C.maxX, minZ: C.minZ - 0.1, maxZ: C.minZ + 0.1, top: wallTop, bottom: wb },
+    { minX: C.minX - 0.1, maxX: C.minX + 0.1, minZ: C.minZ, maxZ: C.maxZ, top: wallTop, bottom: wb },
+    { minX: C.maxX - 0.1, maxX: C.maxX + 0.1, minZ: C.minZ, maxZ: C.maxZ, top: wallTop, bottom: wb },
+    { minX: C.minX, maxX: T.door.minX, minZ: C.maxZ - 0.1, maxZ: C.maxZ + 0.1, top: wallTop, bottom: wb },
+    { minX: T.door.maxX, maxX: C.maxX, minZ: C.maxZ - 0.1, maxZ: C.maxZ + 0.1, top: wallTop, bottom: wb },
+    // porch railings (the right side is open where the stairs arrive)
+    { minX: T.deck.minX, maxX: T.deck.maxX, minZ: T.deck.maxZ - 0.15, maxZ: T.deck.maxZ + 0.05, top: Y + 1, bottom: wb },
+    { minX: T.deck.minX - 0.05, maxX: T.deck.minX + 0.15, minZ: T.deck.minZ, maxZ: T.deck.maxZ, top: Y + 1, bottom: wb },
+    { minX: T.deck.maxX - 0.15, maxX: T.deck.maxX + 0.05, minZ: T.deck.minZ, maxZ: T.landing.minZ, top: Y + 1, bottom: wb },
+    // the landing's outer rail
+    { minX: T.landing.maxX - 0.1, maxX: T.landing.maxX + 0.1, minZ: T.landing.minZ, maxZ: T.landing.maxZ - 0.5, top: Y + 1, bottom: wb },
+    { minX: T.landing.minX, maxX: T.landing.maxX, minZ: T.landing.minZ - 0.1, maxZ: T.landing.minZ + 0.1, top: Y + 1, bottom: wb },
+    // furniture
+    { minX: 3.8, maxX: 5.6, minZ: -8.35, maxZ: -7.85, top: Y + 1.9, bottom: wb },   // bookshelf
+    { minX: 8.1, maxX: 9.35, minZ: -8.3, maxZ: -7.55, top: Y + 0.7, bottom: wb },    // toy chest
+  ];
+  for (let i = 0; i < S.steps; i++) {
+    const top = S.rise * (i + 1);
+    boxes.push({ minX: S.minX, maxX: S.maxX, minZ: S.startZ - (i + 1) * S.run, maxZ: S.startZ - i * S.run, top, bottom: top - 0.35 });
+  }
+  return { boxes, trunk: { x: T.trunk.x, z: T.trunk.z, r: 1.3, top: Y - 0.4 } };
+}
+
+/** Materials of the treehouse roof and walls, faded out while you're inside so the camera can see you. */
+export const TREEHOUSE_FADE = 'treehouseFade';
+
+function buildTreehouse(g: THREE.Group, wood: THREE.Material) {
+  const T = TREEHOUSE, Y = T.deckY, C = T.cabin, S = T.stairs;
+  const bark = std(0xffffff, barkTexture(0x6b4f35));
+  const plank = std(0xffffff, plankTexture(0xc8a070, false));
+  const rail = std(0xa87a4a, null, 0.85);
+  // the giant tree: trunk up to the deck, branches, and a big leafy canopy over the roof
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.6, Y, 14), bark); trunk.position.set(T.trunk.x, Y / 2, T.trunk.z); trunk.castShadow = true; g.add(trunk);
+  for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.4, 3.4, 8), bark);
+    b.position.set(T.trunk.x + dx * 1.6, Y - 1.3, T.trunk.z + dz * 1.1); b.rotation.set(dz * 0.75, 0, -dx * 0.75); b.castShadow = true; g.add(b);
+  }
+  for (const [dx, dz] of [[-2.9, -2.2], [2.9, -2.2], [-2.9, 1.0], [2.9, 1.0]]) cylinder(g, bark, 0.18, Y, T.trunk.x + dx, Y / 2, T.trunk.z + dz); // support posts
+  const leafM = std(0x4a9a3a, null, 0.9);
+  for (const [x, y, z, r] of [[6.6, 15.2, -6.6, 3.6], [3.6, 13.6, -6.2, 2.6], [9.6, 13.8, -7.2, 2.7], [6.6, 13.4, -9.4, 2.5], [8.2, 14.6, -4.6, 2.2]]) {
+    const l = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), leafM); l.position.set(x, y, z); l.castShadow = true; g.add(l);
+  }
+  // deck + porch railings
+  const dw = T.deck.maxX - T.deck.minX, dd = T.deck.maxZ - T.deck.minZ;
+  box(g, wood, dw, 0.3, dd, (T.deck.minX + T.deck.maxX) / 2, Y - 0.15, (T.deck.minZ + T.deck.maxZ) / 2);
+  const railRun = (x0: number, z0: number, x1: number, z1: number) => {
+    const len = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(x1 - x0, z1 - z0);
+    box(g, rail, 0.1, 0.1, len, (x0 + x1) / 2, Y + 0.95, (z0 + z1) / 2, ry);
+    box(g, rail, 0.08, 0.08, len, (x0 + x1) / 2, Y + 0.5, (z0 + z1) / 2, ry);
+    for (let k = 0; k <= Math.round(len / 1.2); k++) { const f = k / Math.max(1, Math.round(len / 1.2)); cylinder(g, rail, 0.06, 1.0, x0 + (x1 - x0) * f, Y + 0.5, z0 + (z1 - z0) * f); }
+  };
+  railRun(T.deck.minX + 0.05, T.deck.maxZ - 0.05, T.deck.maxX - 0.05, T.deck.maxZ - 0.05);
+  railRun(T.deck.minX + 0.05, T.deck.minZ, T.deck.minX + 0.05, T.deck.maxZ - 0.05);
+  railRun(T.deck.maxX - 0.05, T.deck.minZ, T.deck.maxX - 0.05, T.landing.minZ);
+  // the room: plank walls with windows and a doorway, a green roof (these fade when you're inside)
+  const wallM = std(0xffffff, plankTexture(0xc8a070, false)); wallM.transparent = true; wallM.name = TREEHOUSE_FADE;
+  const roofM = std(0xffffff, roofTexture(0x3a7a4a)); roofM.transparent = true; roofM.name = TREEHOUSE_FADE;
+  const cw = C.maxX - C.minX, cd = C.maxZ - C.minZ, cx = (C.minX + C.maxX) / 2, cz = (C.minZ + C.maxZ) / 2, wy = Y + C.h / 2;
+  box(g, wallM, cw, C.h, 0.16, cx, wy, C.minZ);
+  // side walls with a window hole
+  for (const x of [C.minX, C.maxX]) {
+    box(g, wallM, 0.16, C.h, 0.9, x, wy, C.minZ + 0.45);
+    box(g, wallM, 0.16, C.h, 0.9, x, wy, C.maxZ - 0.45);
+    box(g, wallM, 0.16, 1.0, cd - 1.8, x, Y + 0.5, cz);
+    box(g, wallM, 0.16, 0.6, cd - 1.8, x, Y + C.h - 0.3, cz);
+  }
+  // front wall with a doorway
+  box(g, wallM, T.door.minX - C.minX, C.h, 0.16, (C.minX + T.door.minX) / 2, wy, C.maxZ);
+  box(g, wallM, C.maxX - T.door.maxX, C.h, 0.16, (T.door.maxX + C.maxX) / 2, wy, C.maxZ);
+  box(g, wallM, T.door.maxX - T.door.minX, 0.35, 0.16, (T.door.minX + T.door.maxX) / 2, Y + C.h - 0.175, C.maxZ);
+  { const r = roof(g, roofM, cw, cd, 1.4, Y + C.h, 0.35); r.position.x = cx; r.position.z = cz; }
+  box(g, plank, cw - 0.1, 0.06, cd - 0.1, cx, Y + 0.03, cz); // floorboards
+  // welcome sign over the doorway
+  { const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const x = cv.getContext('2d')!;
+    x.fillStyle = '#7a4a22'; x.fillRect(0, 0, 256, 64); x.fillStyle = '#fff2c8'; x.font = 'bold 30px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('🌳 TREEHOUSE', 128, 34);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.48), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(cv), roughness: 0.8, transparent: true, name: TREEHOUSE_FADE }));
+    sign.position.set((T.door.minX + T.door.maxX) / 2, Y + C.h + 0.05, C.maxZ + 0.1); g.add(sign); }
+  // ---- stuff inside ----
+  // rug
+  const rug = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.03, 24), std(0xd8507a, null, 0.95)); rug.scale.z = 0.75; rug.position.set(6.6, Y + 0.07, -6.7); g.add(rug);
+  // bookshelf with colourful books
+  box(g, wood, 1.8, 1.9, 0.45, 4.7, Y + 0.95, -8.1);
+  const bookCols = [0xe4475b, 0x4aa8ff, 0xf2c14e, 0x4ad86a, 0xb06aff, 0xff9a3a];
+  for (const sy of [0.45, 1.05, 1.62]) for (let k = 0; k < 7; k++) box(g, std(bookCols[(k + Math.round(sy * 3)) % 6], null, 0.7), 0.18, 0.42 + (k % 3) * 0.05, 0.32, 3.98 + k * 0.23, Y + sy, -8.0);
+  // toy chest
+  box(g, std(0x8a4a2a, null, 0.8), 1.2, 0.6, 0.7, 8.7, Y + 0.32, -7.92);
+  const lid = box(g, std(0xa85a32, null, 0.8), 1.25, 0.12, 0.75, 8.7, Y + 0.68, -7.92);
+  box(g, std(0xf2c14e, null, 0.4), 0.18, 0.2, 0.04, 8.7, Y + 0.5, -7.55);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8), std(0xe4475b, null, 0.5)); ball.position.set(8.1, Y + 0.2, -7.2); g.add(ball);
+  const ted = std(0xb07a4a, null, 0.95);   // a teddy bear sitting on the chest
+  for (const [x, y, z, r] of [[8.85, 0.98, -7.9, 0.2], [8.85, 1.3, -7.88, 0.14], [8.74, 1.42, -7.88, 0.05], [8.96, 1.42, -7.88, 0.05]] as number[][]) { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), ted); m.position.set(x, Y + y, z); g.add(m); }
+  void lid;
+  // telescope at the right window
+  const brass = new THREE.MeshStandardMaterial({ color: 0xd8a830, metalness: 0.7, roughness: 0.3 });
+  for (const a of [0, 2.1, 4.2]) { const leg = cylinder(g, std(0x3a2a1a), 0.03, 1.1, 9.0 + Math.cos(a) * 0.22, Y + 0.5, -6.2 + Math.sin(a) * 0.22); leg.rotation.set(Math.sin(a) * 0.25, 0, -Math.cos(a) * 0.25); }
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.12, 1.1, 12), brass); tube.position.set(9.15, Y + 1.15, -6.2); tube.rotation.z = -1.2; tube.castShadow = true; g.add(tube);
+  // hammock strung across the left side
+  for (const z of [-7.3, -5.6]) cylinder(g, rail, 0.05, 1.6, 4.1, Y + 0.8, z);
+  const ham = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4ac0b0, roughness: 0.9, side: THREE.DoubleSide }));
+  ham.scale.set(0.45, 0.35, 0.85); ham.position.set(4.1, Y + 1.25, -6.45); g.add(ham);
+  // beanbags
+  for (const [x, z, c] of [[7.3, -6.9, 0xf2c14e], [6.0, -6.1, 0xb06aff]] as number[][]) { const bb = new THREE.Mesh(new THREE.SphereGeometry(0.45, 14, 10), std(c, null, 0.95)); bb.scale.y = 0.6; bb.position.set(x, Y + 0.27, z); g.add(bb); }
+  // glowing lanterns
+  const lampM = new THREE.MeshStandardMaterial({ color: 0xffe0a0, emissive: 0xffb040, emissiveIntensity: 1.2 });
+  for (const [x, z] of [[4.4, -5.3], [8.8, -5.3], [6.6, -8.1]]) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), lampM); l.position.set(x, Y + C.h - 0.5, z); g.add(l); cylinder(g, rail, 0.015, 0.35, x, Y + C.h - 0.25, z); }
+  // ---- the staircase from the front yard up the right side ----
+  for (let i = 0; i < S.steps; i++) {
+    const top = S.rise * (i + 1);
+    box(g, wood, S.maxX - S.minX, 0.12, S.run + 0.04, (S.minX + S.maxX) / 2, top - 0.06, S.startZ - (i + 0.5) * S.run);
+  }
+  const len = S.steps * S.run, rise = S.steps * S.rise, slope = Math.atan2(rise, len), hyp = Math.hypot(len, rise);
+  for (const x of [S.minX + 0.05, S.maxX - 0.05]) {
+    const sg = box(g, wood, 0.12, 0.35, hyp, x, rise / 2 - 0.2, S.startZ - len / 2); sg.rotation.x = -slope;   // stringers
+    const hr = box(g, rail, 0.08, 0.08, hyp, x, rise / 2 + 0.85, S.startZ - len / 2); hr.rotation.x = -slope; // handrails
+  }
+  for (let k = 0; k <= 5; k++) { // posts down to the ground
+    const z = S.startZ - (k / 5) * len, h = (k / 5) * rise;
+    for (const x of [S.minX + 0.05, S.maxX - 0.05]) cylinder(g, rail, 0.06, h + 0.9, x, (h + 0.9) / 2, z);
+  }
+  // top landing joining the porch
+  const L = T.landing;
+  box(g, wood, L.maxX - L.minX, 0.3, L.maxZ - L.minZ, (L.minX + L.maxX) / 2, Y - 0.15, (L.minZ + L.maxZ) / 2);
+  railRun(L.maxX - 0.05, L.minZ, L.maxX - 0.05, L.maxZ - 0.5);
+  railRun(L.minX, L.minZ + 0.05, L.maxX - 0.05, L.minZ + 0.05);
+  cylinder(g, bark, 0.18, Y, L.maxX - 0.1, Y / 2, L.minZ + 0.1);
 }

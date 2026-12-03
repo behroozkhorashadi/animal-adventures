@@ -15,7 +15,7 @@ import { World } from './world';
 import { terrainHeight, zoneAt, isMud, inPit, FISH_LAGOON } from './terrain';
 import { FOOD_SPAWNS, OPP_SPAWNS, FOOD_NAMES, TUTORIAL_RING, MAP_SPOTS, FoodType, HUMAN_SPAWNS, DISHES, RECIPES, cookResult, BARN, HUMAN_HOMES, HumanHome, FRIEND_SPOTS } from './layout';
 import { AnimalRig, buildPlayerAnimal, animateRig, setRigGlow, disposeRig, buildOpponent } from './animals';
-import { buildHome, HomeBuild } from './homes';
+import { buildHome, HomeBuild, TREEHOUSE, TREEHOUSE_FADE, treehouseColliders } from './homes';
 import { FoodItem, makeFoodItem, CoinToken, makeCoin, removeCoin, buildMapScroll, buildBeam, buildFoodMesh } from './pickups';
 import { Opponent, sparkleBurst } from './opponents';
 import { Human } from './humans';
@@ -903,7 +903,7 @@ export class Game {
     } else if (this.grounded && this.vy <= 0 && this.pos.y - ground < 0.45) {
       this.pos.y = ground; this.vy = 0; // follow slopes downhill
     } else this.grounded = false;
-    if (this.seat) { this.pos.set(this.seat.sitX, this.seat.sitY, this.seat.sitZ); this.vy = 0; this.grounded = true; this.groundY = this.seat.sitY; this.yaw = this.seat.yaw; }
+    if (this.seat) { this.pos.set(this.seat.sitX + (this.seat.kind === 'hammock' ? Math.sin(this.realTime * 1.6) * 0.12 : 0), this.seat.sitY, this.seat.sitZ); this.vy = 0; this.grounded = true; this.groundY = this.seat.sitY; this.yaw = this.seat.yaw; }
     // ---- the Fish Lagoon: penguins swim, everyone else finds it far too cold
     this.swimming = false;
     const inLagoon = this.pos.z > 200 && Math.hypot(this.pos.x - FISH_LAGOON.x, this.pos.z - FISH_LAGOON.z) < FISH_LAGOON.r - 1.6;
@@ -4309,7 +4309,9 @@ export class Game {
         if (this.doorOpen && this.pos.z > I.southZ - 0.5 && Math.abs(this.pos.x - INTERIOR.x) < 0.8) this.exitHouse();
       } else {
         const cf = Game.CAMPFIRE, df = this.doorFront();
-        if (near(cf.x, cf.z, 3.0)) act = { label: '🍲 Cook food', fn: () => this.openCook() };
+        const th = this.treehouseAction();
+        if (th) act = th;
+        else if (near(cf.x, cf.z, 3.0)) act = { label: '🍲 Cook food', fn: () => this.openCook() };
         else if (near(df.x, df.z, 3.8)) {
           if (!this.outsideDoor) act = { label: '🏠 Go inside', fn: () => this.enterHouse() };
           else act = this.doorOpen ? { label: '🏠 Go inside', fn: () => this.enterHouse() } : { label: '🚪 Open the door', fn: () => { this.setDoorOpen(true); this.audio.click(); toast('Door open! Walk in. Press L to close it.'); } };
@@ -4360,6 +4362,8 @@ export class Game {
     this.audio.click();
     if (seat.kind === 'chair') { toast(this.indoors ? '🍽️ Family dinner! Everyone comes to eat with you. Pick something from your bag!' : '🍽️ Dinner time! Pick something to eat.', 'good', 2600); this.openBag(); }
     else if (seat.kind === 'desk') this.openNotebook();
+    else if (seat.kind === 'hammock') toast('😴 Swing… swing… so relaxing! Press an arrow key to get up.', 'good', 2600);
+    else if (seat.kind === 'beanbag') toast('🛋️ Floomp! So squishy and comfy! Press an arrow key to get up.', 'good', 2600);
     else toast('📺 Watching TV… Press F or an arrow key to get up.', 'good', 2600);
   }
   standUp() {
@@ -4367,7 +4371,7 @@ export class Game {
     this.seat = null;
     // step off the seat towards where you were facing
     const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
-    const sy = s.kind === 'desk' ? s.sitY - 0.54 : 0;
+    const sy = s.standY ?? (s.kind === 'desk' ? s.sitY - 0.54 : 0);
     this.pos.set(s.sitX + fx * 1.0, sy, s.sitZ + fz * 1.0);
     this.groundY = sy;
   }
@@ -4866,6 +4870,94 @@ export class Game {
     else if (tier === 1) add(-2.1, 2.1, -1.9, 1.9, 100);
     else if (tier === 2) { add(-3.1, 3.1, -2.6, 2.6, 100); add(-1.7, 1.7, 2.5, 4.1, 0.7); }
     else { add(-4.6, 4.6, -3.6, 3.6, 100); add(-7.6, -4.4, -2.4, 2.8, 100); add(4.4, 7.6, -2.4, 2.8, 100); add(-2.6, 2.6, 3.5, 5.7, 1.23); add(-1.1, 1.1, 5.6, 6.4, 0.72); }
+    // Treehouse Mansion: stairs up the side, a porch and a room in the tree
+    this.treehouseFade = [];
+    if (tier === 4) {
+      const tc = treehouseColliders();
+      for (const b of tc.boxes) this.homeColliders.push(this.world.collision.add({ kind: 'box', minX: h.x + b.minX, maxX: h.x + b.maxX, minZ: h.z + b.minZ, maxZ: h.z + b.maxZ, top: y + b.top, bottom: b.bottom !== undefined ? y + b.bottom : undefined }));
+      this.homeColliders.push(this.world.collision.add({ kind: 'cyl', x: h.x + tc.trunk.x, z: h.z + tc.trunk.z, r: tc.trunk.r, top: y + tc.trunk.top }));
+      this.home.group.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m && m.name === TREEHOUSE_FADE && !this.treehouseFade.includes(m)) this.treehouseFade.push(m); });
+    }
+  }
+
+  // ---------------- Treehouse (Treehouse Mansion) ----------------
+  treehouseFade: THREE.MeshStandardMaterial[] = [];
+  private inTreehouse = false;
+  /** Where you are relative to the treehouse: null when the Treehouse Mansion isn't your home or you're not up there. */
+  private treehouseLocal(): { x: number; z: number; up: boolean; inRoom: boolean } | null {
+    if (this.liveTier !== 4 || this.indoors || this.pos.z < -300) return null;
+    const h = WORLD.home, lx = this.pos.x - h.x, lz = this.pos.z - h.z;
+    const up = this.pos.y > this.world.homeAnchor.position.y + TREEHOUSE.deckY - 0.6;
+    const C = TREEHOUSE.cabin;
+    return { x: lx, z: lz, up, inRoom: up && lx > C.minX && lx < C.maxX && lz > C.minZ && lz < C.maxZ + 0.3 };
+  }
+  /** Fade the treehouse roof and walls while you're inside, and say hello when you arrive. */
+  private updateTreehouse(dt: number) {
+    const t = this.treehouseLocal();
+    const inRoom = !!t?.inRoom;
+    if (inRoom && !this.inTreehouse) toast('🌳 Welcome to your treehouse! Look around: there\'s lots to do.', 'good', 2600);
+    this.inTreehouse = inRoom;
+    const want = inRoom ? 0.15 : 1;
+    for (const m of this.treehouseFade) {
+      m.opacity += (want - m.opacity) * Math.min(1, dt * 6);
+      m.depthWrite = m.opacity > 0.9;
+    }
+  }
+  private treehouseAction(): { label: string; fn: () => void } | null {
+    const t = this.treehouseLocal();
+    if (!t || !t.up) return null;
+    if (this.seat) return { label: '⬆️ Get up', fn: () => this.standUp() };
+    const Y = this.world.homeAnchor.position.y + TREEHOUSE.deckY, h = WORLD.home;
+    const seat = (kind: 'hammock' | 'beanbag', x: number, z: number, sy: number, yaw: number): Seat => ({ x: h.x + x, z: h.z + z, r: 1, sitX: h.x + x, sitY: Y + sy, sitZ: h.z + z, yaw, kind, standY: Y });
+    const things: { x: number; z: number; r: number; a: { label: string; fn: () => void } }[] = [
+      { x: 9.0, z: -6.2, r: 1.2, a: { label: '🔭 Look through the telescope', fn: () => this.treehouseTelescope() } },
+      { x: 8.7, z: -7.3, r: 1.2, a: { label: '🧸 Open the toy chest', fn: () => this.treehouseChest() } },
+      { x: 4.7, z: -7.4, r: 1.2, a: { label: '📚 Read a book', fn: () => this.treehouseBook() } },
+      { x: 4.5, z: -6.45, r: 1.0, a: { label: '😴 Lie in the hammock', fn: () => this.sit(seat('hammock', 4.1, -6.45, 0.75, Math.PI / 2)) } },
+      { x: 7.3, z: -6.9, r: 0.8, a: { label: '🛋️ Flop on the beanbag', fn: () => this.sit(seat('beanbag', 7.3, -6.9, 0.35, 0)) } },
+      { x: 6.0, z: -6.1, r: 0.8, a: { label: '🛋️ Flop on the beanbag', fn: () => this.sit(seat('beanbag', 6.0, -6.1, 0.35, 0)) } },
+    ];
+    const near = things.map((q) => ({ q, d: Math.hypot(t.x - q.x, t.z - q.z) })).filter((q) => q.d < q.q.r).sort((a, b) => a.d - b.d);
+    return near.length ? near[0].q.a : null;
+  }
+  private treehouseTelescope() {
+    const sights = [
+      '🔭 Far away in the Savanna, a lion is having a big yawn! 🦁',
+      '🔭 You can see a bird\'s nest with three tiny eggs! 🐣',
+      '🔭 Look! A rainbow over the Swamp! 🌈',
+      '🔭 A squirrel is hiding acorns in the tree next door! 🐿️',
+      '🔭 You spot a hot air balloon floating by! 🎈',
+      '🔭 The clouds look just like a giant bunny! ☁️🐰',
+      '🔭 You can see all the way to the village! The humans are having a picnic. 🧺',
+      this.world.daylight < 0.45 ? '🔭 So many stars! You found a shooting star! Make a wish! 🌠' : '🔭 A butterfly lands right on the end of the telescope! 🦋',
+    ];
+    this.audio.click();
+    toast(sights[Math.floor(Math.random() * sights.length)], 'good', 3400);
+  }
+  private treehouseChest() {
+    const today = new Date().toISOString().slice(0, 10);
+    const toys = ['a bouncy ball ⚽', 'a toy dinosaur 🦖', 'a yo-yo 🪀', 'a kite 🪁', 'a toy robot 🤖', 'a rubber duck 🦆', 'a magic wand 🪄', 'some building blocks 🧱'];
+    const toy = toys[Math.floor(Math.random() * toys.length)];
+    this.audio.squeak();
+    this.effects.push(sparkleBurst(this.scene, this.pos.clone().setY(this.pos.y + 1), 0xffd34a, 18));
+    if (this.save.treehouseChest !== today) {
+      this.save.treehouseChest = today; this.save.coins += 10; this.persist(); this.audio.coin();
+      toast(`🧸 You found ${toy}, and 10 shiny coins at the bottom! 🪙 (More coins tomorrow!)`, 'good', 3400);
+    } else toast(`🧸 You play with ${toy}. Wheee!`, 'good', 2400);
+  }
+  private treehouseBook() {
+    const stories = [
+      '📚 "The Bunny Who Jumped to the Moon": she jumped SO high she said hi to the stars! 🌙',
+      '📚 "The Penguin Who Wanted to Fly": he couldn\'t fly… but he was the fastest swimmer in the sea! 🐧',
+      '📚 "The Dino Who Was Afraid of the Dark": until she found out her spikes glow! 🦖✨',
+      '📚 Joke book: Why did the cow cross the road? To get to the MOOOvies! 🐄',
+      '📚 Joke book: What do you call a sleeping dinosaur? A dino-SNORE! 😴',
+      '📚 Joke book: Why don\'t eggs tell jokes? They\'d crack each other up! 🥚',
+      '📚 "The Chicken and the Big Storm": all her friends hid under her fluffy wings! 🐔',
+      '📚 Animal facts: an octopus has THREE hearts! 🐙',
+    ];
+    this.audio.click();
+    toast(stories[Math.floor(Math.random() * stories.length)], 'good', 4200);
   }
 
   // =========================================================================
@@ -4962,7 +5054,7 @@ export class Game {
       this.updateFood(dt);
       this.updateCoins(dt);
       this.updateMaps(dt);
-      this.updateHouse(dt);
+      this.updateHouse(dt); this.updateTreehouse(dt);
       this.updateNight(dt);
       this.updateZone();
       if (this.save.tutorialStep === 0 && Math.hypot(this.pos.x - TUTORIAL_RING.x, this.pos.z - TUTORIAL_RING.z) < 2.2) {
