@@ -14,6 +14,7 @@ import { SaveData, loadSave, newSave, writeSave, clearSave, getProfiles, setProf
 import { World } from './world';
 import { terrainHeight, zoneAt, isMud, inPit, FISH_LAGOON, MOUNTAIN } from './terrain';
 import { TREASURES, buildTreasureMeshes } from './valley';
+import { updateIgloo } from './places';
 import { FOOD_SPAWNS, OPP_SPAWNS, FOOD_NAMES, TUTORIAL_RING, MAP_SPOTS, FoodType, HUMAN_SPAWNS, DISHES, RECIPES, cookResult, BARN, HUMAN_HOMES, HumanHome, FRIEND_SPOTS } from './layout';
 import { AnimalRig, buildPlayerAnimal, animateRig, setRigGlow, disposeRig, buildOpponent } from './animals';
 import { buildHome, HomeBuild, TREEHOUSE, TREEHOUSE_FADE, treehouseColliders } from './homes';
@@ -5099,6 +5100,7 @@ export class Game {
   private treasureMeshes: Map<string, THREE.Group> | null = null;
   private updateTreasures(dt: number) {
     if (!this.treasureMeshes) this.treasureMeshes = buildTreasureMeshes(this.scene);
+    updateIgloo(this.pos.x, this.pos.z);
     const found = this.save.treasures ?? [];
     for (const [id, g] of this.treasureMeshes) {
       g.visible = !found.includes(id);
@@ -5794,7 +5796,7 @@ export class Game {
         body.append(el('div', { class: 'menu-list' }, mute, slider('🎵 Music', 'music'), slider('💥 Effects', 'sfx'), el('div', { class: 'action-row' }, back())));
       } else if (view === 'journal') {
         const found = this.save.treasures ?? [];
-        body.append(el('p', { text: found.length === TREASURES.length ? '🏆 You found every treasure! You\'re a Master Explorer!' : `You've found ${found.length} of ${TREASURES.length} treasures. Look for a glowing gem with a beam of light, walk up to it and press A. Most are in Wonder Valley, over the hill at the far end of the forest (past the Snowy Mountain).` }));
+        body.append(el('p', { text: found.length === TREASURES.length ? '🏆 You found every treasure! You\'re a Master Explorer!' : `You've found ${found.length} of ${TREASURES.length} treasures. Look for a glowing gem with a beam of light, walk up to it and press A. Lots are in Wonder Valley (over the hill past the Snowy Mountain), and the rest are hidden at special places all over the world: a pyramid, a pirate ship, an igloo and more. Look for the wooden signs!` }));
         const list = el('div', { class: 'journal-list' });
         for (const t of TREASURES) {
           const got = found.includes(t.id);

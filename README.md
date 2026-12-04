@@ -173,7 +173,19 @@ This writes the whole game as one self-contained file, `dist-single/index.html`,
 - a **fairy village** of tiny mushroom houses
 - a **crystal garden**
 
-**🗺️ Explorer's Treasure Hunt:** 12 glowing treasures with a beam of light are hidden around the world. Eight are in Wonder Valley (one at each place above). The other four are on the Snowy Mountain, by the Giant Old Oak, in Antarctica and on Jungle Island. Walk up to one and press **A**. Each gives 15 coins, and finding all 12 gives 250 more and makes you a Master Explorer. **Menu → 🗺️ Explorer's Journal** shows what you've found and a hint for each one you haven't.
+**🗺️ Explorer's Treasure Hunt:** 22 glowing treasures with a beam of light are hidden around the world. Eight are in Wonder Valley (one at each place above). Four more are on the Snowy Mountain, by the Giant Old Oak, in Antarctica and on Jungle Island, and ten are at the 10 new places below. Walk up to one and press **A**. Each gives 15 coins, and finding all 22 gives 250 more and makes you a Master Explorer.
+
+**🧭 10 more places to explore** (each has a wooden sign, is on the map, and hides a treasure):
+1. **Ancient Pyramid** (Savanna): a giant stepped pyramid with stairs up one side and fire torches at the corners. The Golden Scarab is on top.
+2. **Hot-air balloon** (Wonder Valley): a big rainbow balloon tied down by its basket. Hop on the crate, then into the basket for the Sky Compass.
+3. **Sunken Pirate Ship** (Swamp): a tipped-over pirate ship with a skull sail, a captain's cabin with a glowing window, and floating barrels. Climb the steps out of the water onto the deck for the Parrot Feather.
+4. **Firefly Grove** (Swamp): a ring of droopy willow trees full of glowing fireflies and blue mushrooms, with the Firefly Lantern in the middle. Best at night!
+5. **Pumpkin Patch** (Village): lots of pumpkins, a scarecrow, and a GIANT jack-o-lantern. Jump onto the small pumpkin, then the giant one, for the Golden Pumpkin Seed.
+6. **Igloo** (Antarctica): walk in through the tunnel. The walls go see-through while you're inside. The Cosy Mitten is on the fur rug.
+7. **Frozen Mammoth** (Antarctica): a woolly mammoth stuck in a giant ice block. Jump up the ice steps to the top for the Mammoth Tusk.
+8. **Jungle Temple** (Jungle Island): an old mossy stone temple with stairs, pillars, hanging vines and glowing green eyes. The Jade Monkey is at the top.
+9. **Pirate Cove** (Jungle Island): an open treasure chest full of gold, a pirate flag, barrels, a rowboat and a campfire. The Treasure Map is by the chest.
+10. **Frog Pond** (Forest, near the Snowy Mountain): a little pond with frogs on the rocks, cattails and lily pads. Hop across the pads to the biggest one for the Lucky Lily Flower. **Menu → 🗺️ Explorer's Journal** shows what you've found and a hint for each one you haven't.
 
 **🏔️ Snowy Mountain:** a big mountain right behind your home. Walk up any side to the snowy top (you get a cheer and confetti the first time). At the top: a red flag to wave, a snowman to hug, and a treasure chest with 25 coins once a day. It's on the map as "Snowy Mountain".
 

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { ANTARCTICA, defaultSkin } from './config';
 import { terrainHeight, fbm, noise2, rng, smoothstep, inPit, CollisionWorld } from './terrain';
-import { FOOD_SPAWNS, OPP_SPAWNS, LANDMARKS, PLATFORMS, MAP_SPOTS } from './layout';
+import { FOOD_SPAWNS, OPP_SPAWNS, LANDMARKS, PLATFORMS, MAP_SPOTS, nearPlace } from './layout';
 import { AnimalRig, buildPlayerAnimal, animateRig } from './animals';
 import { skinById } from './config';
 import { softDotTexture, stoneTexture } from './textures';
@@ -164,6 +164,7 @@ export class Antarctica {
     const A = ANTARCTICA;
     const clear = (x: number, z: number) => {
       if (Math.hypot(x - 0, z - 266) < 12) return true;
+      if (nearPlace(x, z, 2)) return true;
       if (inPit(x, z, 4)) return true;
       for (const s of FOOD_SPAWNS) if (Math.hypot(x - s.x, z - s.z) < 3) return true;
       for (const s of OPP_SPAWNS) if (Math.hypot(x - s.x, z - s.z) < 4) return true;

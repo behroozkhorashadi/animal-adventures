@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { VILLAGE } from './config';
 import { terrainHeight, fbm, noise2, rng, smoothstep, CollisionWorld } from './terrain';
 import {
-  CORN_FIELDS, inCorn, PICNIC_TABLES, FARMHOUSE, BARN, BAKERY, GRILL, WELL, FOOD_SPAWNS, HUMAN_SPAWNS, MAP_SPOTS, LANDMARKS, HUMAN_HOMES,
+  CORN_FIELDS, inCorn, PICNIC_TABLES, FARMHOUSE, BARN, BAKERY, GRILL, WELL, FOOD_SPAWNS, HUMAN_SPAWNS, MAP_SPOTS, LANDMARKS, HUMAN_HOMES, nearPlace,
 } from './layout';
 import { plankTexture, roofTexture, stoneTexture, barkTexture, groundDetailTexture } from './textures';
 
@@ -19,6 +19,7 @@ const std = (color: number, map: THREE.Texture | null = null, rough = 0.8) => ne
 /** Places where trees and grass must not be planted. */
 export function villageKeepClear(x: number, z: number, extra = 0): boolean {
   if (Math.abs(x) < 3.5 + extra && z < 150) return true; // main road
+  if (nearPlace(x, z, extra)) return true;
   for (const f of CORN_FIELDS) if (x > f.minX - 1 && x < f.maxX + 1 && z > f.minZ - 1 && z < f.maxZ + 1) return true;
   for (const p of [FARMHOUSE, BARN, BAKERY, GRILL, WELL]) if (Math.hypot(x - p.x, z - p.z) < 10 + extra) return true;
   for (const h of HUMAN_HOMES) if (Math.hypot(x - h.x, z - (h.z - 2)) < 8 + extra) return true;

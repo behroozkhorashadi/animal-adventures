@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { JUNGLE, JUNGLE_FEATURES } from './config';
 import { terrainHeight, fbm, rng, smoothstep, CollisionWorld } from './terrain';
-import { FOOD_SPAWNS, OPP_SPAWNS, MAP_SPOTS } from './layout';
+import { FOOD_SPAWNS, OPP_SPAWNS, MAP_SPOTS, nearPlace } from './layout';
 import { SECRET_SPOTS } from './secretspots';
 import { AnimalRig, buildOpponent, animateRig } from './animals';
 import { softDotTexture } from './textures';
@@ -88,6 +88,7 @@ export class Jungle {
 
   private clear(x: number, z: number, d = 3) {
     if (Math.hypot(x - F.entry.x, z - F.entry.z) < 9) return false;
+    if (nearPlace(x, z, 2)) return false;
     if (Math.hypot(x - F.pool.x, z - F.pool.z) < F.pool.r + 2.5) return false;
     if (Math.hypot(x - F.plateau.x, z - F.plateau.z) < F.plateau.r + 1) return false;
     if (F.treetops.some((t) => Math.hypot(x - t.x, z - t.z) < 5.5)) return false;

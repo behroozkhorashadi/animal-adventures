@@ -252,6 +252,13 @@ export const LANDMARKS: Landmark[] = [
   { name: 'Mushroom Ring', x: 22, z: -22, signX: 18, signZ: -16, zone: 'forest' },
   { name: 'Snowy Mountain', x: 0, z: -50, signX: 9, signZ: -23, zone: 'forest' },
   { name: 'Wonder Valley', x: 0, z: -200, signX: 5, signZ: -138, zone: 'forest' },
+  { name: 'Ancient Pyramid', x: 200, z: -60, signX: 186, signZ: -48, zone: 'savanna' },
+  { name: 'Sunken Pirate Ship', x: -130, z: 0, signX: -121, signZ: 7, zone: 'swamp' },
+  { name: 'Firefly Grove', x: -200, z: 30, signX: -191, signZ: 37, zone: 'swamp' },
+  { name: 'Pumpkin Patch', x: 25, z: 95, signX: 18, signZ: 90, zone: 'village' },
+  { name: 'Frog Pond', x: 35, z: -60, signX: 27, signZ: -53, zone: 'forest' },
+  { name: 'Igloo', x: -60, z: 262, signX: -54, signZ: 267, zone: 'antarctica' },
+  { name: 'Frozen Mammoth', x: 60, z: 350, signX: 52, signZ: 343, zone: 'antarctica' },
   { name: 'Pride Rock', x: 172, z: 38, signX: 156, signZ: 26, zone: 'savanna' },
   { name: 'Great Baobab', x: 118, z: -34, signX: 113, signZ: -28, zone: 'savanna' },
   { name: 'Canyon Pit', x: 155, z: -28, signX: 140, signZ: -20, zone: 'savanna' },
@@ -358,3 +365,21 @@ export const HUMAN_HOMES: HumanHome[] = [
   { name: "Max's House", owner: 'Max', x: -10, z: 130, w: 8, d: 6, color: 0xf8f8f6, roof: 0x30343a, tier: 1, style: 'modern', theme: 'fun',
     inside: { wall: 0xe6eef8, floor: 0xd8dde4, rug: 0x3b8fd9, sofa: 0xf4b532 } },
 ];
+
+/** The 10 extra places to explore (built in places.ts); trees and rocks keep away from them. */
+export const PLACES = {
+  pyramid: { x: 200, z: -60, r: 18 },
+  balloon: { x: 48, z: -200, r: 6 },
+  ship: { x: -130, z: 0, r: 8 },
+  fireflies: { x: -200, z: 30, r: 8 },
+  pumpkins: { x: 25, z: 95, r: 6 },
+  igloo: { x: -60, z: 262, r: 5 },
+  mammoth: { x: 60, z: 350, r: 6 },
+  temple: { x: -20, z: 725, r: 12 },
+  cove: { x: -40, z: 635, r: 7 },
+  frogpond: { x: 35, z: -60, r: 7 },
+};
+export function nearPlace(x: number, z: number, extra = 0) {
+  for (const p of Object.values(PLACES)) if (Math.hypot(x - p.x, z - p.z) < p.r + extra) return true;
+  return false;
+}
