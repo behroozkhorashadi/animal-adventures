@@ -2109,6 +2109,8 @@ export class Game {
     }, true);
   }
   private mansionNews = false;
+  static readonly CODE_LOCK = 'animal-adventures:codes-locked';
+  static codesLocked() { try { return localStorage.getItem(Game.CODE_LOCK) === '1'; } catch { return false; } }
   private needsSaveAt = 0;
   private moodToastAt = -99;
   private lastMood = new Map<string, string>();
@@ -5726,7 +5728,11 @@ export class Game {
       } else if (view === 'code') {
         const inp = el('input', { type: 'text', id: 'secret-code', class: 'code-input', autocomplete: 'off', 'aria-label': 'Secret code', placeholder: 'Type the code' }) as HTMLInputElement;
         const msg = el('p', { class: 'preview-msg' });
-        const go = () => { if (!this.redeemCode(inp.value)) { msg.textContent = '🤔 That code doesn\'t do anything. Try again!'; msg.className = 'preview-msg bad'; } };
+        const go = () => {
+          const r = this.redeemCode(inp.value);
+          if (r === 'locked') { msg.textContent = '🔒 Secret codes are locked on this computer.'; msg.className = 'preview-msg bad'; inp.value = ''; }
+          else if (!r) { msg.textContent = '🤔 That code doesn\'t do anything. Try again!'; msg.className = 'preview-msg bad'; }
+        };
         inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
         body.append(el('p', { text: 'Know a secret code? Type it here!' }), inp, msg,
           el('div', { class: 'action-row' }, back(), button('✨ Use code', 'btn-green', go)));
@@ -5887,8 +5893,17 @@ export class Game {
   }
 
   /** Secret codes typed in Menu → Secret code. RAINBOW gives you every home up to the Rainbow Palace and moves you in; MANSION does the same for the Grand Mansion. */
-  redeemCode(raw: string): boolean {
+  redeemCode(raw: string): boolean | 'locked' {
     const code = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    // the lock code: locks (or unlocks) every other secret code on this computer, whichever player is playing
+    if (code === 'GOLD13') {
+      const locked = Game.codesLocked();
+      try { if (locked) localStorage.removeItem(Game.CODE_LOCK); else localStorage.setItem(Game.CODE_LOCK, '1'); } catch { /* no storage: nothing to lock */ }
+      this.closeModal(); this.audio.click();
+      toast(locked ? '🔓 Secret codes are unlocked on this computer.' : '🔒 Secret codes are now locked on this computer. Only the lock code can unlock them.', 'good', 3600);
+      return true;
+    }
+    if (Game.codesLocked()) return 'locked';
     if (code === 'INFINITY' || code === 'INFINITE') {
       this.closeModal();
       this.save.infiniteCoins = !this.save.infiniteCoins; this.persist();
