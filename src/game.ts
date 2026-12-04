@@ -674,7 +674,7 @@ export class Game {
     if (this.inPlayroom) {
       const pp = this.playroom.nearestPet(this.pos.x, this.pos.z);
       if (pp) { pp.hop = 1.2; this.cheerPet(pp.idx, 'fun', 20); hearts(pp.x, pp.rig.height + 0.4, pp.z); this.audio.squeak(); toast(`💕 You petted ${this.save.myPets[pp.idx]?.name}! It ${say}`, 'good', 2000); return; }
-      toast('💕 Walk up to a pet and press P to pet it!', '', 1600); return;
+      this.toggleInvisible(); return;
     }
     // a pet on a walk
     const w = this.walker;
@@ -703,7 +703,7 @@ export class Game {
       fr.trick = { kind: 'jump', until: this.realTime + 1.2, baseY: fr.y }; hearts(fr.x, fr.y + fr.rig.height + 0.3, fr.z); this.audio.squeak();
       this.petSay(fr, 'Hehe! That tickles! 💕', 2.5); return;
     }
-    toast('💕 Walk up to one of your pets or friends and press P to pet them!', '', 2000);
+    this.toggleInvisible();
   }
   /** Press P next to a fish (while swimming as a penguin) to catch it! */
   catchFish() {
@@ -998,6 +998,7 @@ export class Game {
     this.rig.root.rotation.x = 0; this.rig.root.rotation.z = 0;
     if (this.board && (this.regionKey() !== 'world' || this.swimming || this.riding || this.respawning)) this.toggleBoard();
     if (this.board) this.placeBoard();
+    if (this.invisible && this.ghostRig !== this.rig) this.ghostLook(true);
     if (this.pos.y < 0 && zoneAt(this.pos.x, this.pos.z) === 'swamp') this.rig.root.position.y = Math.max(this.pos.y, -0.25);
     this.rig.root.rotation.y = this.yaw;
     if (this.riding) {
@@ -4238,7 +4239,7 @@ export class Game {
     this.playroom.update(dt, this.realTime, this.inPlayroom, this.pos);
     this.aquarium.update(dt, this.realTime, this.inAquarium, this.inTank ? this.pos : null);
     this.updateLostPets(dt);
-    if (this.started) this.net.update(dt, this.realTime, { name: activeProfile().name, girl: !!this.save.girl, species: this.species, skin: this.save.equippedSkins[this.species] ?? '', x: this.pos.x, y: this.pos.y, z: this.pos.z, yaw: this.yaw, speed: this.respawning ? 0 : this.speedNow, swim: this.swimming, region: this.regionKey() }, this.rig);
+    if (this.started) this.net.update(dt, this.realTime, { name: activeProfile().name, girl: !!this.save.girl, species: this.species, skin: this.save.equippedSkins[this.species] ?? '', x: this.pos.x, y: this.pos.y, z: this.pos.z, yaw: this.yaw, speed: this.respawning ? 0 : this.speedNow, swim: this.swimming, region: this.regionKey(), invisible: this.invisible }, this.rig);
     this.updateFetch(dt);
     this.updatePetGame(dt);
     this.updateNeeds(dt);
@@ -5005,6 +5006,30 @@ export class Game {
     this.audio.click();
     toast(sights[Math.floor(Math.random() * sights.length)], 'good', 3400);
   }
+  // ---- INVISIBLE: press P (with no pet next to you) to hide from other players ----
+  invisible = false;
+  private ghostRig: AnimalRig | null = null;
+  private toggleInvisible() {
+    this.invisible = !this.invisible;
+    this.ghostLook(this.invisible);
+    this.effects.push(sparkleBurst(this.scene, this.pos.clone().setY(this.pos.y + 0.8), 0xd8e8ff, 26));
+    this.audio.squeak();
+    toast(this.invisible ? '👻 You\'re invisible! Other players can\'t see you. Press P again to come back.' : '✨ Ta-da! Everyone can see you again.', 'good', 3000);
+  }
+  /** See-through for you, so you still know where you are. */
+  private ghostLook(on: boolean) {
+    this.ghostRig = on ? this.rig : null;
+    this.rig.root.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      if (!m || (o as THREE.Sprite).isSprite) return;
+      for (const mm of Array.isArray(m) ? m : [m]) {
+        const u = mm.userData;
+        if (on) { if (u.ghostSaved === undefined) u.ghostSaved = { t: mm.transparent, o: mm.opacity, d: mm.depthWrite }; mm.transparent = true; mm.opacity = 0.28; mm.depthWrite = false; }
+        else if (u.ghostSaved) { mm.transparent = u.ghostSaved.t; mm.opacity = u.ghostSaved.o; mm.depthWrite = u.ghostSaved.d; delete u.ghostSaved; }
+        mm.needsUpdate = true;
+      }
+    });
+  }
   // ---- SNOWBOARD: press Y on snow (the Snowy Mountain or Antarctica) ----
   private board: THREE.Group | null = null;
   private boardVel = new THREE.Vector2();
@@ -5705,7 +5730,7 @@ export class Game {
           ['<kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd>', 'Move (follows where the camera looks)'], ['<kbd class="wide">Space</kbd>', 'Jump — jump into coins to collect them'],
           ['<kbd>1</kbd>', 'Scratch (quick)'], ['<kbd>2</kbd>', 'Bite (stronger, slower)'], ['<kbd>3</kbd>', 'Special move when the meter glows'],
           ['<span class="mouse">Click + drag</span>', 'Turn the camera'], ['<span class="mouse">Two-finger scroll</span>', 'Zoom in and out'],
-          ['<kbd>0</kbd>', 'Jump attack: leap and pounce on an animal'], ['<kbd>E</kbd>', 'Eat a snack from your bag'], ['<kbd>B</kbd>', 'Open your bag'], ['<kbd>A</kbd>', 'Use / open (doors, beds, chests…)'], ['<kbd>F</kbd>', 'Talk to family, friends and pets next to you'], ['<kbd>P</kbd>', 'Pet your pet (or catch a fish while swimming)'], ['<kbd>M</kbd>', 'Grab eggs from a chicken\'s nest'], ['<kbd>T</kbd>', 'Throw a ball for your pet to fetch'], ['<kbd>K</kbd>', 'Keep the wild horse you\'re riding as a pet'], ['<kbd>G</kbd>', 'Play a game with your pet (in its habitat)'],
+          ['<kbd>0</kbd>', 'Jump attack: leap and pounce on an animal'], ['<kbd>E</kbd>', 'Eat a snack from your bag'], ['<kbd>B</kbd>', 'Open your bag'], ['<kbd>A</kbd>', 'Use / open (doors, beds, chests…)'], ['<kbd>F</kbd>', 'Talk to family, friends and pets next to you'], ['<kbd>P</kbd>', 'Pet your pet (or catch a fish while swimming). With nobody to pet: turn invisible to hide from other players!'], ['<kbd>M</kbd>', 'Grab eggs from a chicken\'s nest'], ['<kbd>T</kbd>', 'Throw a ball for your pet to fetch'], ['<kbd>K</kbd>', 'Keep the wild horse you\'re riding as a pet'], ['<kbd>G</kbd>', 'Play a game with your pet (in its habitat)'],
           ['<kbd>C</kbd>', 'Put the camera behind your animal'], ['<kbd class="wide">Esc</kbd>', 'Pause or close a menu'],
         ];
         const tbl = el('div', { class: 'controls-table' });

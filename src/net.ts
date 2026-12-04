@@ -8,7 +8,7 @@ import { PLAYER_ANIMALS, Species, skinById, defaultSkin, SKINS } from './config'
 /** The only things players can "say" to each other. */
 export const EMOTES = ['👋 Hi!', '😄 Hehe!', '❤️ Love it!', '🎉 Yay!', '🏃 Follow me!', '🎮 Let\'s play!', '😮 Wow!', '👀 Over here!'];
 
-export interface LocalState { name: string; girl: boolean; species: Species; skin: string; x: number; y: number; z: number; yaw: number; speed: number; swim: boolean; region: string }
+export interface LocalState { name: string; girl: boolean; species: Species; skin: string; x: number; y: number; z: number; yaw: number; speed: number; swim: boolean; region: string; invisible?: boolean }
 interface RoomPeer { peer: string; isMe: boolean; sameTab?: boolean; presence: Readonly<Record<string, unknown>>; updatedAt: number }
 interface Room {
   presence(patch: Record<string, unknown>): Promise<void>;
@@ -25,6 +25,8 @@ interface Other {
   name: string; species: Species;
   rig: AnimalRig; key: string; tag: THREE.Sprite; bubble: THREE.Sprite | null; bubbleUntil: number; lastEmoteAt: number;
   x: number; y: number; z: number; yaw: number; tx: number; ty: number; tz: number; tyaw: number; speed: number; swim: boolean; seenAt: number;
+  /** hiding (pressed P to turn invisible) */
+  hidden?: boolean;
 }
 
 const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -157,7 +159,7 @@ export class Multiplayer {
       }
       o.name = name; o.species = sp;
       o.tx = num(pr.x, o.tx); o.ty = num(pr.y, o.ty); o.tz = num(pr.z, o.tz); o.tyaw = num(pr.r, o.tyaw);
-      o.speed = Math.max(0, Math.min(20, num(pr.m))); o.swim = pr.w === true;
+      o.speed = Math.max(0, Math.min(20, num(pr.m))); o.swim = pr.w === true; o.hidden = pr.iv === true;
       o.rig.root.userData.region = str(pr.rg, 24);
       const et = num(pr.et);
       const etext = str(pr.e, 24);
@@ -180,7 +182,7 @@ export class Multiplayer {
       const t = performance.now();
       if (t - this.sentAt > 110) {
         const r2 = (v: number) => Math.round(v * 100) / 100;
-        const pres = { v: 1, n: me.name.slice(0, 16), g: me.girl, sp: me.species, sk: me.skin, x: r2(me.x), y: r2(me.y), z: r2(me.z), r: r2(me.yaw), m: r2(me.speed), w: me.swim, rg: me.region, e: this.myEmote.text, et: this.myEmote.at, gf: this.gifts.map((g) => (g.s.length ? { i: g.i, t: g.t, a: g.a, s: g.s } : { i: g.i, t: g.t, a: g.a })), ak: this.acks };
+        const pres = { v: 1, n: me.name.slice(0, 16), g: me.girl, sp: me.species, sk: me.skin, x: r2(me.x), y: r2(me.y), z: r2(me.z), r: r2(me.yaw), m: r2(me.speed), w: me.swim, rg: me.region, iv: !!me.invisible, e: this.myEmote.text, et: this.myEmote.at, gf: this.gifts.map((g) => (g.s.length ? { i: g.i, t: g.t, a: g.a, s: g.s } : { i: g.i, t: g.t, a: g.a })), ak: this.acks };
         const s = JSON.stringify(pres);
         if (s !== this.lastSent) { this.lastSent = s; this.sentAt = t; void this.room.presence(pres).catch(() => { /* try again next time */ }); }
       }
@@ -188,7 +190,7 @@ export class Multiplayer {
     for (const o of this.others.values()) {
       // only show players who are in the same place as you (the world, the zoo, the play room…)
       const same = o.rig.root.userData.region === me.region && Math.hypot(o.tx - me.x, o.tz - me.z) < 160;
-      o.rig.root.visible = same;
+      o.rig.root.visible = same && !o.hidden;
       if (!same) { o.x = o.tx; o.y = o.ty; o.z = o.tz; continue; }
       const k = Math.min(1, dt * 10);
       if (Math.hypot(o.tx - o.x, o.tz - o.z) > 12) { o.x = o.tx; o.y = o.ty; o.z = o.tz; }
