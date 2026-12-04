@@ -189,6 +189,8 @@ This writes the whole game as one self-contained file, `dist-single/index.html`,
 
 **🏔️ Snowy Mountain:** a big mountain right behind your home. Walk up any side to the snowy top (you get a cheer and confetti the first time). At the top: a red flag to wave, a snowman to hug, and a treasure chest with 25 coins once a day. It's on the map as "Snowy Mountain".
 
+**👨‍👩‍👧 See each other's families:** when a brother or sister is playing at the same time, you can see their Mom, Dad and Baby Pip (with name tags like "Player 1's Mom"), and they can see yours. When both of you are inside your houses, their family stands on the other side of your room, like they came to visit. When family members follow someone outside, they walk along with them in the world. If someone turns invisible, the family following them hides too.
+
 **👻 Invisible (hide-and-seek):** go to your hiding spot and press **P** when there's no pet next to you. You turn invisible: other players can't see you or your name tag, and you look see-through on your own screen so you know where you are. Press P again to come back. (Next to a pet, P still pets it, and while swimming it still catches fish. Wild animals can still find you!)
 
 **🏂 Snowboard:** on snow (the Snowy Mountain or Antarctica) press **Y** to stand on a snowboard. Hills pull you downhill fast, the arrows steer, Space jumps, and you keep gliding instead of stopping straight away. Press Y again to hop off (it also comes off by itself when you slide off the snow and stop, or go indoors).

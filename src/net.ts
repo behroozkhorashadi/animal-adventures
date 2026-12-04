@@ -8,7 +8,17 @@ import { PLAYER_ANIMALS, Species, skinById, defaultSkin, SKINS } from './config'
 /** The only things players can "say" to each other. */
 export const EMOTES = ['👋 Hi!', '😄 Hehe!', '❤️ Love it!', '🎉 Yay!', '🏃 Follow me!', '🎮 Let\'s play!', '😮 Wow!', '👀 Over here!'];
 
-export interface LocalState { name: string; girl: boolean; species: Species; skin: string; x: number; y: number; z: number; yaw: number; speed: number; swim: boolean; region: string; invisible?: boolean }
+export interface LocalState { name: string; girl: boolean; species: Species; skin: string; x: number; y: number; z: number; yaw: number; speed: number; swim: boolean; region: string; invisible?: boolean;
+  /** your Mom, Dad and Baby Pip, so the other player can see them too */
+  family?: FamMember[];
+  /** the middle of your house's main room (family at home is sent relative to it) */
+  homeX?: number; homeZ?: number }
+/** i: 0 Mom, 1 Dad, 2 Baby Pip. at: 0 = at home in the house, 1 = with you (your region), 2 = out in the world */
+export interface FamMember { i: number; x: number; y: number; z: number; yaw: number; at: 0 | 1 | 2 }
+const FAM_NAMES = ['Mom', 'Dad', 'Baby Pip'];
+const FAM_SCALE = [1.05, 1.15, 0.6];
+const FAM_SKIN = [0, 1, 0];
+interface OtherFam { i: number; rig: AnimalRig; region: string; x: number; y: number; z: number; yaw: number; tx: number; ty: number; tz: number; tyaw: number; seen: boolean; home: boolean; speed: number }
 interface RoomPeer { peer: string; isMe: boolean; sameTab?: boolean; presence: Readonly<Record<string, unknown>>; updatedAt: number }
 interface Room {
   presence(patch: Record<string, unknown>): Promise<void>;
@@ -27,6 +37,9 @@ interface Other {
   x: number; y: number; z: number; yaw: number; tx: number; ty: number; tz: number; tyaw: number; speed: number; swim: boolean; seenAt: number;
   /** hiding (pressed P to turn invisible) */
   hidden?: boolean;
+  /** their family */
+  fam: OtherFam[];
+  girl: boolean; skin: string;
 }
 
 const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -110,7 +123,34 @@ export class Multiplayer {
     else if (o) { o.bubble?.removeFromParent(); o.bubble = b; o.bubbleUntil = now + 4; }
   }
   private clearAll() { for (const o of this.others.values()) this.removeOther(o); this.others.clear(); }
-  private removeOther(o: Other) { o.rig.root.removeFromParent(); disposeRig(o.rig); }
+  private removeOther(o: Other) { o.rig.root.removeFromParent(); disposeRig(o.rig); for (const f of o.fam) { f.rig.root.removeFromParent(); disposeRig(f.rig); } o.fam = []; }
+  /** Their family: make, move or remove Mom, Dad and Baby Pip to match what they sent. */
+  private syncFamily(o: Other, raw: unknown, region: string) {
+    const list = Array.isArray(raw) ? (raw as unknown[]).slice(0, 3) : [];
+    for (const f of o.fam) f.seen = false;
+    for (const r of list) {
+      if (!Array.isArray(r)) continue;
+      const i = Math.floor(num(r[0], -1)); if (i < 0 || i > 2) continue;
+      const at = num(r[5]);
+      let f = o.fam.find((q) => q.i === i);
+      if (!f) {
+        const skins = SKINS.filter((k) => k.species === o.species);
+        const rig = buildPlayerAnimal(o.species, skins[Math.min(FAM_SKIN[i], skins.length - 1)] ?? skinById(o.skin)!, i !== 1);
+        rig.root.scale.setScalar(FAM_SCALE[i]); rig.height *= FAM_SCALE[i];
+        const tag = textSprite(`${o.name}'s ${FAM_NAMES[i]}`, 'rgba(120,60,90,0.8)', '#ffffff', 2.6);
+        tag.position.set(0, rig.height / FAM_SCALE[i] + 0.4, 0); rig.root.add(tag);
+        this.scene.add(rig.root);
+        f = { i, rig, region: '', x: num(r[1]), y: num(r[2]), z: num(r[3]), yaw: num(r[4]), tx: 0, ty: 0, tz: 0, tyaw: 0, seen: true, home: false, speed: 0 };
+        o.fam.push(f);
+      }
+      f.seen = true;
+      f.home = at === 0;
+      f.region = at === 0 ? 'myhouse' : at === 2 ? 'world' : region;
+      f.tx = num(r[1], f.tx); f.ty = num(r[2], f.ty); f.tz = num(r[3], f.tz); f.tyaw = num(r[4], f.tyaw);
+    }
+    for (const f of o.fam.filter((q) => !q.seen)) { f.rig.root.removeFromParent(); disposeRig(f.rig); }
+    o.fam = o.fam.filter((q) => q.seen);
+  }
   /** Someone joined, left, or moved. */
   private sync() {
     if (!this.room) return;
@@ -153,7 +193,7 @@ export class Multiplayer {
         const tag = textSprite(`${PLAYER_ANIMALS[sp].icon} ${name}`, 'rgba(60,40,120,0.85)', '#ffffff', 2.4);
         tag.position.set(0, rig.height + 0.45, 0); rig.root.add(tag);
         this.scene.add(rig.root);
-        o = { name, species: sp, rig, key, tag, bubble: null, bubbleUntil: 0, lastEmoteAt: 0, x: num(pr.x), y: num(pr.y), z: num(pr.z), yaw: num(pr.r), tx: 0, ty: 0, tz: 0, tyaw: 0, speed: 0, swim: false, seenAt: 0 };
+        o = { name, species: sp, girl, skin, fam: [], rig, key, tag, bubble: null, bubbleUntil: 0, lastEmoteAt: 0, x: num(pr.x), y: num(pr.y), z: num(pr.z), yaw: num(pr.r), tx: 0, ty: 0, tz: 0, tyaw: 0, speed: 0, swim: false, seenAt: 0 };
         this.others.set(p.peer, o);
         joinedName = name;
       }
@@ -161,6 +201,7 @@ export class Multiplayer {
       o.tx = num(pr.x, o.tx); o.ty = num(pr.y, o.ty); o.tz = num(pr.z, o.tz); o.tyaw = num(pr.r, o.tyaw);
       o.speed = Math.max(0, Math.min(20, num(pr.m))); o.swim = pr.w === true; o.hidden = pr.iv === true;
       o.rig.root.userData.region = str(pr.rg, 24);
+      this.syncFamily(o, pr.fm, o.rig.root.userData.region as string);
       const et = num(pr.et);
       const etext = str(pr.e, 24);
       if (et && et !== o.lastEmoteAt && EMOTES.includes(etext)) { o.lastEmoteAt = et; o.rig.root.userData.pendingEmote = etext; }
@@ -182,12 +223,28 @@ export class Multiplayer {
       const t = performance.now();
       if (t - this.sentAt > 110) {
         const r2 = (v: number) => Math.round(v * 100) / 100;
-        const pres = { v: 1, n: me.name.slice(0, 16), g: me.girl, sp: me.species, sk: me.skin, x: r2(me.x), y: r2(me.y), z: r2(me.z), r: r2(me.yaw), m: r2(me.speed), w: me.swim, rg: me.region, iv: !!me.invisible, e: this.myEmote.text, et: this.myEmote.at, gf: this.gifts.map((g) => (g.s.length ? { i: g.i, t: g.t, a: g.a, s: g.s } : { i: g.i, t: g.t, a: g.a })), ak: this.acks };
+        const pres = { v: 1, n: me.name.slice(0, 16), g: me.girl, sp: me.species, sk: me.skin, x: r2(me.x), y: r2(me.y), z: r2(me.z), r: r2(me.yaw), m: r2(me.speed), w: me.swim, rg: me.region, iv: !!me.invisible, fm: (me.family ?? []).slice(0, 3).map((f) => [f.i, r2(f.x), r2(f.y), r2(f.z), r2(f.yaw), f.at]), e: this.myEmote.text, et: this.myEmote.at, gf: this.gifts.map((g) => (g.s.length ? { i: g.i, t: g.t, a: g.a, s: g.s } : { i: g.i, t: g.t, a: g.a })), ak: this.acks };
         const s = JSON.stringify(pres);
         if (s !== this.lastSent) { this.lastSent = s; this.sentAt = t; void this.room.presence(pres).catch(() => { /* try again next time */ }); }
       }
     }
     for (const o of this.others.values()) {
+      // their family: at home they stand on the other side of your room (mirrored), so they don't bump into yours
+      for (const f of o.fam) {
+        let tx = f.tx, tz = f.tz, tyaw = f.tyaw;
+        if (f.home) { tx = (me.homeX ?? 0) + f.tx; tz = (me.homeZ ?? 0) + f.tz; tyaw = -f.tyaw; }
+        const fs = f.region === me.region && Math.hypot(tx - me.x, tz - me.z) < 160 && !(o.hidden && !f.home);
+        f.rig.root.visible = fs;
+        if (!fs) { f.x = tx; f.y = f.ty; f.z = tz; f.yaw = tyaw; continue; }
+        const k = Math.min(1, dt * 8);
+        if (Math.hypot(tx - f.x, tz - f.z) > 12) { f.x = tx; f.z = tz; f.y = f.ty; }
+        const ox = f.x, oz = f.z;
+        f.x += (tx - f.x) * k; f.y += (f.ty - f.y) * k; f.z += (tz - f.z) * k;
+        let fy = tyaw - f.yaw; while (fy > Math.PI) fy -= Math.PI * 2; while (fy < -Math.PI) fy += Math.PI * 2; f.yaw += fy * k;
+        f.speed = f.speed * 0.85 + (Math.hypot(f.x - ox, f.z - oz) / Math.max(dt, 0.001)) * 0.15;
+        f.rig.root.position.set(f.x, f.y, f.z); f.rig.root.rotation.y = f.yaw;
+        animateRig(f.rig, dt, { speed: f.speed < 0.3 ? 0 : f.speed, airborne: false, attack: null, attackT: 0, windup: 0 });
+      }
       // only show players who are in the same place as you (the world, the zoo, the play room…)
       const same = o.rig.root.userData.region === me.region && Math.hypot(o.tx - me.x, o.tz - me.z) < 160;
       o.rig.root.visible = same && !o.hidden;

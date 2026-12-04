@@ -1,4 +1,4 @@
-import { Multiplayer, EMOTES } from './net';
+import { Multiplayer, EMOTES, FamMember } from './net';
 import { SEA_PLAYERS } from './config';
 import { Aquarium, AQUA, SEA_INFO, SEA_SPECIES, SeaSpecies, SeaRig, buildSeaCreature, animateSea } from './sealife';
 import { PlayRoom, PLAYROOM, TOYS } from './playroom';
@@ -2483,6 +2483,19 @@ export class Game {
       this.family.push({ name, rig, x, z, dayX: x, dayZ: z, asleep: false, mode: 'day', bubble, bubbleUntil: 0, col });
     }
   }
+  /** Where your family is, to show them to a brother or sister playing on another computer. */
+  private familyForNet(): FamMember[] {
+    const c = this.homeCenter();
+    return this.family.map((f) => {
+      const i = ['Mom', 'Dad', 'Baby Pip'].indexOf(f.name);
+      const p = f.rig.root.position, at: 0 | 1 | 2 = f.caged ? 2 : f.following || f.walkingHome ? 1 : 0;
+      return { i, x: at === 0 ? c.x - p.x : p.x, y: p.y, z: at === 0 ? p.z - c.z : p.z, yaw: f.rig.root.rotation.y, at };
+    }).filter((f) => f.i >= 0);
+  }
+  private homeCenter() {
+    const B = this.interior?.mainBounds; if (!B) return { x: 0, z: 0 };
+    return { x: (B.minX + B.maxX) / 2, z: (B.minZ + B.maxZ) / 2 };
+  }
   familyCtx(member: string): FamilyContext {
     return {
       species: this.def.name, member, girl: this.save.girl, playerName: activeProfile().name, hp: this.hp, maxHp: this.maxHp, coins: this.save.coins,
@@ -4241,7 +4254,7 @@ export class Game {
     this.playroom.update(dt, this.realTime, this.inPlayroom, this.pos);
     this.aquarium.update(dt, this.realTime, this.inAquarium, this.inTank ? this.pos : null);
     this.updateLostPets(dt);
-    if (this.started) this.net.update(dt, this.realTime, { name: activeProfile().name, girl: !!this.save.girl, species: this.species, skin: this.save.equippedSkins[this.species] ?? '', x: this.pos.x, y: this.pos.y, z: this.pos.z, yaw: this.yaw, speed: this.respawning ? 0 : this.speedNow, swim: this.swimming, region: this.regionKey(), invisible: this.invisible }, this.rig);
+    if (this.started) this.net.update(dt, this.realTime, { name: activeProfile().name, girl: !!this.save.girl, species: this.species, skin: this.save.equippedSkins[this.species] ?? '', x: this.pos.x, y: this.pos.y, z: this.pos.z, yaw: this.yaw, speed: this.respawning ? 0 : this.speedNow, swim: this.swimming, region: this.regionKey(), invisible: this.invisible, family: this.familyForNet(), homeX: this.homeCenter().x, homeZ: this.homeCenter().z }, this.rig);
     this.updateFetch(dt);
     this.updatePetGame(dt);
     this.updateNeeds(dt);
