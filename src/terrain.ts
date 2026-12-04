@@ -1,5 +1,5 @@
 // Terrain height function, zone lookup and simple collision world.
-import { WORLD, ZoneId, ANTARCTICA, VILLAGE, JUNGLE, JUNGLE_FEATURES } from './config';
+import { WORLD, ZoneId, ANTARCTICA, VILLAGE, VALLEY, JUNGLE, JUNGLE_FEATURES } from './config';
 
 // ---- deterministic value noise -------------------------------------------------
 function hash(x: number, z: number): number {
@@ -123,11 +123,32 @@ function baseHeight(x: number, z: number): number {
     h = h * (1 - w) + villageH(x, z) * w;
     h += 6.5 * Math.exp(-(((z - VILLAGE.ridgeZ) / 6.5) ** 2)); // the hill you climb over
   }
+  // south of the forest: another hill, then Wonder Valley
+  if (inCol && z < -128) {
+    const w = smoothstep(-138, -156, z);
+    h = h * (1 - w) + valleyH(x, z) * w;
+    h += 6.5 * Math.exp(-(((z - VALLEY.ridgeZ) / 6.5) ** 2));
+  }
   let bx = Math.min(x - WORLD.minX, WORLD.maxX - x);
-  const bz = Math.min(z - WORLD.minZ, (inCol ? VILLAGE.maxZ : WORLD.maxZ) - z);
+  const bz = Math.min(z - (inCol ? VALLEY.minZ : WORLD.minZ), (inCol ? VILLAGE.maxZ : WORLD.maxZ) - z);
   if (inCol && z > 70) bx = Math.min(bx, E2 - Math.abs(x) + 2 + (1 - smoothstep(70, 82, z)) * 20); // hills along the village sides
+  if (inCol && z < -152) bx = Math.min(bx, E2 - Math.abs(x) + 2 + (1 - smoothstep(-152, -164, z)) * 20); // and along the valley sides
   const b = Math.min(bx, bz);
   if (b < 10) h += (10 - b) * (10 - b) * 0.07;
+  return h;
+}
+
+// ---- Wonder Valley: a soft flowery meadow with flat pads for the places to explore ----
+export const VALLEY_PADS = [
+  { x: 0, z: -162, r: 7 }, { x: -34, z: -188, r: 20 }, { x: 32, z: -182, r: 10 }, { x: 36, z: -226, r: 16 },
+  { x: -36, z: -228, r: 10 }, { x: 0, z: -205, r: 10 }, { x: -6, z: -240, r: 7 }, { x: 20, z: -165, r: 7 }, { x: -48, z: -161, r: 7 },
+];
+function valleyH(x: number, z: number): number {
+  let h = 0.7 + (fbm(x * 0.035 + 31, z * 0.035 - 50) - 0.5) * 2.4;
+  for (const s of VALLEY_PADS) {
+    const d = Math.hypot(x - s.x, z - s.z);
+    if (d < s.r) { const w = 1 - smoothstep(s.r * 0.6, s.r, d); h = h * (1 - w) + 0.7 * w; }
+  }
   return h;
 }
 

@@ -1,8 +1,9 @@
 // Builds the 3D world: terrain, sky, lighting, vegetation, landmarks, gates.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { WORLD, ZoneId, VILLAGE } from './config';
+import { WORLD, ZoneId, VILLAGE, VALLEY } from './config';
 import { buildVillage, villageKeepClear, windmillSails } from './village';
+import { buildValley } from './valley';
 import { nearSecret } from './secretspots';
 import { Antarctica } from './antarctica';
 import { Jungle } from './jungle';
@@ -94,6 +95,7 @@ export class World {
     this.antarctica = new Antarctica(scene, this.collision);
     this.jungle = new Jungle(scene, this.collision);
     this.nightLights.push(...buildVillage(scene, this.collision));
+    this.nightLights.push(...buildValley(scene, this.collision));
     this.buildVillagePlants();
     scene.add(this.homeAnchor);
     this.homeAnchor.position.set(WORLD.home.x, terrainHeight(WORLD.home.x, WORLD.home.z), WORLD.home.z);
@@ -431,6 +433,7 @@ export class World {
     if (nearSecret(x, z, extra)) return true;   // secret doors and their maps
     if (Math.hypot(x + 12, z + 7) < 4 + extra) return true;   // the Magic Zoo hut
     if (Math.hypot(x, z) < 16 + extra) return true; // clearing
+    if (Math.abs(x) < 4 + extra && z < -120) return true; // the way over the hill to Wonder Valley
     if (Math.hypot(x - MOUNTAIN.x, z - MOUNTAIN.z) < MOUNTAIN.top + 3 + extra) return true; // the mountain top
     for (const p of FRIEND_SPOTS) if (Math.hypot(x - p.x, z - (p.z + 1)) < 6.5 + extra) return true; // friends' houses in the forest
     if (Math.abs(z - pathZ(x)) < 3.2 + extra) return true;
@@ -624,7 +627,7 @@ export class World {
       g.add(barrier);
       // solid walls along the zone edge (the gap is the gate)
       const H = WORLD.gateHalfWidth;
-      this.collision.add({ kind: 'box', minX: x - 0.6, maxX: x + 0.6, minZ: WORLD.minZ - 5, maxZ: -H, top: 100, tall: true });
+      this.collision.add({ kind: 'box', minX: x - 0.6, maxX: x + 0.6, minZ: VALLEY.minZ - 8, maxZ: -H, top: 100, tall: true });
       this.collision.add({ kind: 'box', minX: x - 0.6, maxX: x + 0.6, minZ: H, maxZ: VILLAGE.maxZ + 8, top: 100, tall: true });
       const barrierCollider = this.collision.add({ kind: 'box', minX: x - 0.6, maxX: x + 0.6, minZ: -H, maxZ: H, top: 100, tall: true });
       this.gates.push({ zone, x, barrier, sign: { canvas, tex }, open: false, barrierCollider });

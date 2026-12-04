@@ -43,7 +43,9 @@ export interface SaveData {
   mountainChest?: string;
   climbedMountain?: boolean;
   /** the Grand Mansion was given as a free present */
-  mansionGift?: boolean;       // the date you last found coins in the treehouse toy chest
+  mansionGift?: boolean;
+  /** treasures found in the Explorer's Treasure Hunt */
+  treasures?: string[];       // the date you last found coins in the treehouse toy chest
   secretChests?: string[];        // treasure chests you've opened   // wild animals you caught (live in your upstairs Pet Room)
   girl: boolean;                  // you play as a girl animal
   bow: boolean;                   // wear a bow on your head

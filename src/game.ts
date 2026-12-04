@@ -13,6 +13,7 @@ import {
 import { SaveData, loadSave, newSave, writeSave, clearSave, getProfiles, setProfiles, activeProfile, sendCoins, takeGifts } from './save';
 import { World } from './world';
 import { terrainHeight, zoneAt, isMud, inPit, FISH_LAGOON, MOUNTAIN } from './terrain';
+import { TREASURES, buildTreasureMeshes } from './valley';
 import { FOOD_SPAWNS, OPP_SPAWNS, FOOD_NAMES, TUTORIAL_RING, MAP_SPOTS, FoodType, HUMAN_SPAWNS, DISHES, RECIPES, cookResult, BARN, HUMAN_HOMES, HumanHome, FRIEND_SPOTS } from './layout';
 import { AnimalRig, buildPlayerAnimal, animateRig, setRigGlow, disposeRig, buildOpponent } from './animals';
 import { buildHome, HomeBuild, TREEHOUSE, TREEHOUSE_FADE, treehouseColliders } from './homes';
@@ -4381,7 +4382,7 @@ export class Game {
         if (this.doorOpen && this.pos.z > I.southZ - 0.5 && Math.abs(this.pos.x - INTERIOR.x) < 0.8) this.exitHouse();
       } else {
         const cf = Game.CAMPFIRE, df = this.doorFront();
-        const th = this.treehouseAction() ?? this.mountainAction();
+        const th = this.treehouseAction() ?? this.mountainAction() ?? this.treasureAction();
         if (th) act = th;
         else if (near(cf.x, cf.z, 3.0)) act = { label: '🍲 Cook food', fn: () => this.openCook() };
         else if (near(df.x, df.z, 3.8)) {
@@ -5094,6 +5095,46 @@ export class Game {
     this.rig.root.position.y += 0.16;
     this.rig.root.rotation.z = Math.sin(this.realTime * 3) * 0.04;   // a little wobble for balance
   }
+  // ---- EXPLORER'S TREASURE HUNT ----
+  private treasureMeshes: Map<string, THREE.Group> | null = null;
+  private updateTreasures(dt: number) {
+    if (!this.treasureMeshes) this.treasureMeshes = buildTreasureMeshes(this.scene);
+    const found = this.save.treasures ?? [];
+    for (const [id, g] of this.treasureMeshes) {
+      g.visible = !found.includes(id);
+      if (!g.visible) continue;
+      const gem = g.getObjectByName('gem'), ring = g.getObjectByName('ring');
+      if (gem) { gem.rotation.y += dt * 1.6; gem.position.y = Math.sin(this.realTime * 2 + g.position.x) * 0.15; }
+      if (ring) ring.rotation.z += dt * 0.8;
+    }
+  }
+  private treasureAction(): { label: string; fn: () => void } | null {
+    if (this.regionKey() !== 'world' || !this.treasureMeshes) return null;
+    const found = this.save.treasures ?? [];
+    for (const t of TREASURES) {
+      if (found.includes(t.id)) continue;
+      const g = this.treasureMeshes.get(t.id)!;
+      if (Math.hypot(this.pos.x - g.position.x, this.pos.z - g.position.z) < 2.3 && Math.abs(this.pos.y + 0.8 - g.position.y) < 1.8)
+        return { label: `${t.emoji} Pick up the ${t.name}`, fn: () => this.findTreasure(t.id) };
+    }
+    return null;
+  }
+  private findTreasure(id: string) {
+    const t = TREASURES.find((q) => q.id === id); if (!t) return;
+    const found = this.save.treasures ?? (this.save.treasures = []);
+    if (found.includes(id)) return;
+    found.push(id); this.save.coins += 15;
+    this.effects.push(sparkleBurst(this.scene, this.pos.clone().setY(this.pos.y + 1.2), t.color, 34));
+    this.audio.coin(); this.audio.celebrate();
+    if (found.length === TREASURES.length) {
+      this.save.coins += 250; this.persist();
+      const stop = confetti($('app')); setTimeout(stop, 6000);
+      toast(`🏆 You found the ${t.name}, and that's ALL ${TREASURES.length} treasures! You're a Master Explorer! +265 coins!`, 'gold', 6000);
+    } else {
+      this.persist();
+      toast(`${t.emoji} You found the ${t.name}! +15 coins. That's ${found.length} of ${TREASURES.length}. (Menu → 🗺️ Explorer's Journal has hints!)`, 'good', 4200);
+    }
+  }
   /** Things to do on top of the snowy mountain. */
   private mountainAction(): { label: string; fn: () => void } | null {
     const M = MOUNTAIN;
@@ -5242,7 +5283,7 @@ export class Game {
       this.updateFood(dt);
       this.updateCoins(dt);
       this.updateMaps(dt);
-      this.updateHouse(dt); this.updateMountain(); this.updateTreehouse(dt);
+      this.updateHouse(dt); this.updateMountain(); this.updateTreasures(dt); this.updateTreehouse(dt);
       this.updateNight(dt);
       this.updateZone();
       if (this.save.tutorialStep === 0 && Math.hypot(this.pos.x - TUTORIAL_RING.x, this.pos.z - TUTORIAL_RING.z) < 2.2) {
@@ -5709,10 +5750,10 @@ export class Game {
   }
 
   // ---------------- Pause ----------------
-  openPause(view: 'main' | 'controls' | 'sound' | 'reset' | 'code' = 'main') {
+  openPause(view: 'main' | 'controls' | 'sound' | 'reset' | 'code' | 'journal' = 'main') {
     if (!this.started) return;
     this.openModal('pause', (box) => {
-      const title = { main: '⏸ Paused', controls: '🎮 Controls', sound: '🔊 Sound', reset: '⚠️ Reset Save', code: '🔑 Secret code' }[view];
+      const title = { main: '⏸ Paused', controls: '🎮 Controls', sound: '🔊 Sound', reset: '⚠️ Reset Save', code: '🔑 Secret code', journal: '🗺️ Explorer\'s Journal' }[view];
       box.append(this.head(title, false));
       const body = el('div', { class: 'modal-body' });
       const back = () => button('← Back', '', () => { this.audio.click(); this.openPause('main'); });
@@ -5722,6 +5763,7 @@ export class Game {
           button('🎮 Controls', '', () => { this.audio.click(); this.openPause('controls'); }),
           button('🔊 Sound', '', () => { this.audio.click(); this.openPause('sound'); }),
           button(GAME_MODE.level === 2 ? '⚡ Mode 2: Fast & Hard (tap for Mode 1)' : '🙂 Mode 1: Normal (tap for Mode 2)', GAME_MODE.level === 2 ? 'btn-shop' : '', () => { this.setMode(GAME_MODE.level === 2 ? 1 : 2); this.openPause('main'); }),
+          button(`🗺️ Explorer's Journal (${(this.save.treasures ?? []).length}/${TREASURES.length})`, '', () => { this.audio.click(); this.openPause('journal'); }),
           button('🔑 Secret code', '', () => { this.audio.click(); this.openPause('code'); }),
           button('🗑 Reset Save', 'btn-red', () => { this.audio.click(); this.openPause('reset'); })),
           el('p', { class: 'save-note', text: '💾 Progress is saved on this browser and device.' }));
@@ -5750,6 +5792,15 @@ export class Game {
           return el('label', { class: 'setting', for: id }, el('span', { text: label }), inp, out);
         };
         body.append(el('div', { class: 'menu-list' }, mute, slider('🎵 Music', 'music'), slider('💥 Effects', 'sfx'), el('div', { class: 'action-row' }, back())));
+      } else if (view === 'journal') {
+        const found = this.save.treasures ?? [];
+        body.append(el('p', { text: found.length === TREASURES.length ? '🏆 You found every treasure! You\'re a Master Explorer!' : `You've found ${found.length} of ${TREASURES.length} treasures. Look for a glowing gem with a beam of light, walk up to it and press A. Most are in Wonder Valley, over the hill at the far end of the forest (past the Snowy Mountain).` }));
+        const list = el('div', { class: 'journal-list' });
+        for (const t of TREASURES) {
+          const got = found.includes(t.id);
+          list.append(el('div', { class: 'journal-row' + (got ? ' got' : '') }, el('span', { class: 'journal-icon', text: got ? t.emoji : '❔' }), el('div', {}, el('b', { text: got ? t.name : '???' }), el('div', { class: 'muted', text: got ? 'Found! ✔' : '🔍 ' + t.hint }))));
+        }
+        body.append(list, el('div', { class: 'action-row' }, back()));
       } else if (view === 'code') {
         const inp = el('input', { type: 'text', id: 'secret-code', class: 'code-input', autocomplete: 'off', 'aria-label': 'Secret code', placeholder: 'Type the code' }) as HTMLInputElement;
         const msg = el('p', { class: 'preview-msg' });

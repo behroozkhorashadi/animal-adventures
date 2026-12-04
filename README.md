@@ -163,6 +163,18 @@ This writes the whole game as one self-contained file, `dist-single/index.html`,
 
 **🏛️ Grand Mansion:** the newest and biggest home. Everyone gets it free, once: the next time you play you move into it with a "Surprise!" (Shop → Homes lets you pick a different home). Otherwise it costs 7500 coins, after the Rainbow Palace: three white floors, tall columns, a golden door with lanterns, two wings, round bushes, a flag, and a swimming pool out the back.
 
+**🌈 Wonder Valley:** walk past the Snowy Mountain to the far (south) end of the forest and over the hill. That's the opposite way from the Human Village. Under a rainbow arch is a flowery valley with blossom trees and lots to explore:
+- a **hedge maze**
+- **giant glowing mushrooms** to jump up, cap to cap
+- an **old lookout tower** with stairs to the top
+- a **Dino Dig** with giant dinosaur bones
+- a **ring of standing stones** with glowing runes
+- a **sleeping giant turtle** you can hop onto from a rock
+- a **fairy village** of tiny mushroom houses
+- a **crystal garden**
+
+**🗺️ Explorer's Treasure Hunt:** 12 glowing treasures with a beam of light are hidden around the world. Eight are in Wonder Valley (one at each place above). The other four are on the Snowy Mountain, by the Giant Old Oak, in Antarctica and on Jungle Island. Walk up to one and press **A**. Each gives 15 coins, and finding all 12 gives 250 more and makes you a Master Explorer. **Menu → 🗺️ Explorer's Journal** shows what you've found and a hint for each one you haven't.
+
 **🏔️ Snowy Mountain:** a big mountain right behind your home. Walk up any side to the snowy top (you get a cheer and confetti the first time). At the top: a red flag to wave, a snowman to hug, and a treasure chest with 25 coins once a day. It's on the map as "Snowy Mountain".
 
 **👻 Invisible (hide-and-seek):** go to your hiding spot and press **P** when there's no pet next to you. You turn invisible: other players can't see you or your name tag, and you look see-through on your own screen so you know where you are. Press P again to come back. (Next to a pet, P still pets it, and while swimming it still catches fish. Wild animals can still find you!)

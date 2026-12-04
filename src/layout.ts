@@ -251,6 +251,7 @@ export const LANDMARKS: Landmark[] = [
   { name: 'Fallen Log', x: -22, z: -34, signX: -22, signZ: -29, zone: 'forest' },
   { name: 'Mushroom Ring', x: 22, z: -22, signX: 18, signZ: -16, zone: 'forest' },
   { name: 'Snowy Mountain', x: 0, z: -50, signX: 9, signZ: -23, zone: 'forest' },
+  { name: 'Wonder Valley', x: 0, z: -200, signX: 5, signZ: -138, zone: 'forest' },
   { name: 'Pride Rock', x: 172, z: 38, signX: 156, signZ: 26, zone: 'savanna' },
   { name: 'Great Baobab', x: 118, z: -34, signX: 113, signZ: -28, zone: 'savanna' },
   { name: 'Canyon Pit', x: 155, z: -28, signX: 140, signZ: -20, zone: 'savanna' },

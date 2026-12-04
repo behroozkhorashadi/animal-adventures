@@ -416,6 +416,9 @@ export const JUNGLE_FEATURES = {
   treetops: [{ x: -32, z: 688, top: 4.2 }, { x: -20, z: 700, top: 4.2 }, { x: -34, z: 708, top: 4.2 }, { x: -46, z: 698, top: 4.2 }],
 };
 
+// Wonder Valley lies south of the forest, over the southern hill (the other way from the village).
+export const VALLEY = { minX: -63, maxX: 63, minZ: -255, maxZ: -150, ridgeZ: -148 };
+
 // The Human Village lies north of the forest, over the big hill.
 export const VILLAGE = { minX: -63, maxX: 63, minZ: 72, maxZ: 160, ridgeZ: 69 };
 
@@ -430,7 +433,7 @@ export function regionBounds(x: number, z: number) {
   if (z < -300 && x > 250) return { minX: 250, maxX: 700, minZ: -440, maxZ: -360 }; // inside a human house
   if (z < -300) return x > 100 ? { minX: 170, maxX: 230, minZ: -440, maxZ: -360 } /* inside the barn */ : { minX: -30, maxX: 30, minZ: -440, maxZ: -360 }; // inside your house
   // the forest column (between the zone walls) continues north over the hill into the village
-  if (Math.abs(x) < WORLD.zoneEdge) return { minX: WORLD.minX, maxX: WORLD.maxX, minZ: WORLD.minZ, maxZ: VILLAGE.maxZ };
+  if (Math.abs(x) < WORLD.zoneEdge) return { minX: WORLD.minX, maxX: WORLD.maxX, minZ: VALLEY.minZ, maxZ: VILLAGE.maxZ };
   return WORLD;
 }
 
