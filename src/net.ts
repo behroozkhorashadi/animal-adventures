@@ -76,6 +76,17 @@ export class Multiplayer {
   private gifts: Gift[] = [];
   private acks: string[] = [];
   private seenGifts = new Set<string>();
+  /** asking someone to share their skins */
+  private myAsk = { t: '', at: 0 };
+  private seenAsks = new Map<string, number>();
+  /** Someone on another computer is asking you to share your skins. */
+  onAskSkins?: (from: string, peer: string) => void;
+  /** Ask someone playing right now to send you their skins. */
+  askSkins(peer: string): boolean {
+    if (!this.room || !this.others.has(peer)) return false;
+    this.myAsk = { t: peer, at: Date.now() }; this.lastSent = '';
+    return true;
+  }
 
   constructor(private scene: THREE.Scene) {
     const w = window as unknown as { claude?: { use?: (n: string) => Promise<unknown> } };
@@ -174,6 +185,13 @@ export class Multiplayer {
         this.seenGifts.add(id); this.acks = [...this.acks, id].slice(-10); this.lastSent = '';
         this.onGift?.(fromName, a, skins);
       }
+      // they're asking this window to share skins (only once per ask, and only fresh ones)
+      const sa = pr.sa as Record<string, unknown> | undefined, sat = num(sa?.at);
+      if (myPeer && sa?.t === myPeer && sat && sat !== this.seenAsks.get(p.peer)) {
+        const first = !this.seenAsks.has(p.peer);
+        this.seenAsks.set(p.peer, sat);
+        if (!(first && Date.now() - sat > 60000)) this.onAskSkins?.(fromName, p.peer);
+      }
       // they got coins we sent
       if (Array.isArray(pr.ak)) {
         const got = this.gifts.filter((g) => g.t === p.peer && (pr.ak as unknown[]).includes(g.i));
@@ -223,7 +241,7 @@ export class Multiplayer {
       const t = performance.now();
       if (t - this.sentAt > 110) {
         const r2 = (v: number) => Math.round(v * 100) / 100;
-        const pres = { v: 1, n: me.name.slice(0, 16), g: me.girl, sp: me.species, sk: me.skin, x: r2(me.x), y: r2(me.y), z: r2(me.z), r: r2(me.yaw), m: r2(me.speed), w: me.swim, rg: me.region, iv: !!me.invisible, fm: (me.family ?? []).slice(0, 3).map((f) => [f.i, r2(f.x), r2(f.y), r2(f.z), r2(f.yaw), f.at]), e: this.myEmote.text, et: this.myEmote.at, gf: this.gifts.map((g) => (g.s.length ? { i: g.i, t: g.t, a: g.a, s: g.s } : { i: g.i, t: g.t, a: g.a })), ak: this.acks };
+        const pres = { v: 1, n: me.name.slice(0, 16), g: me.girl, sp: me.species, sk: me.skin, x: r2(me.x), y: r2(me.y), z: r2(me.z), r: r2(me.yaw), m: r2(me.speed), w: me.swim, rg: me.region, iv: !!me.invisible, fm: (me.family ?? []).slice(0, 3).map((f) => [f.i, r2(f.x), r2(f.y), r2(f.z), r2(f.yaw), f.at]), e: this.myEmote.text, et: this.myEmote.at, gf: this.gifts.map((g) => (g.s.length ? { i: g.i, t: g.t, a: g.a, s: g.s } : { i: g.i, t: g.t, a: g.a })), ak: this.acks, sa: this.myAsk.t ? this.myAsk : undefined };
         const s = JSON.stringify(pres);
         if (s !== this.lastSent) { this.lastSent = s; this.sentAt = t; void this.room.presence(pres).catch(() => { /* try again next time */ }); }
       }

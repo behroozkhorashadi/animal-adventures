@@ -170,6 +170,7 @@ export class Game {
     this.playroom = new PlayRoom(this.scene, this.world.collision);
     this.net = new Multiplayer(this.scene);
     this.net.onCount = (n) => { const c = $('online-chip'); c.hidden = !this.net.online; c.textContent = n ? `👥 ${n + 1} playing` : '👥 Just you'; $('btn-emote').hidden = !this.net.online; };
+    this.net.onAskSkins = (from, peer) => this.askedForSkins(from, peer);
     this.net.onGift = (from, amount, skins) => {
       this.save.coins += amount;
       const fresh = skins.filter((id) => !this.save.ownedSkins.includes(id));
@@ -2030,6 +2031,27 @@ export class Game {
   private needsTimer = 0;
   private giftCheckAt = 0;
   /** Send some of your coins to another player. */
+  private askedAt = -100;
+  /** A brother or sister on another computer asked for your skins: say yes (send them all) or no. */
+  private askedForSkins(from: string, peer: string) {
+    const mine = SKINS.filter((k) => this.save.ownedSkins.includes(k.id) && k.cost > 0);
+    this.audio.celebrate();
+    if (!mine.length) { toast(`🙏 ${from} asked for your skins, but you don't have any to share yet!`, '', 3600); return; }
+    if (this.modal || this.captive) { toast(`🙏 ${from} is asking you to share your skins! Tap your coins → 🎨 Skins → ✨ Pick all to send them.`, 'gold', 6000); return; }
+    this.openModal('players', (box) => {
+      box.append(this.head('🎨 Share your skins?', true));
+      const body = el('div', { class: 'modal-body' });
+      body.append(el('p', { text: `${from} is asking you to share your skins! You have ${mine.length}. If you say yes, ${from} gets a copy of every one, and you keep all of yours too.` }));
+      body.append(el('div', { class: 'action-row' },
+        button(`🎁 Yes, send all ${mine.length}!`, 'btn-shop', () => {
+          this.closeModal();
+          if (!this.net.giveSkins(peer, mine.map((k) => k.id))) { toast(`😕 ${from} isn't playing right now.`, 'bad', 2400); return; }
+          this.audio.coin?.(); toast(`🎁 Sending ${mine.length} skins to ${from}…`, 'good', 2400);
+        }),
+        button('Not now', 'btn-small', () => { this.closeModal(); toast(`OK! You can still send some later: tap your coins → 🎨 Skins.`, '', 2600); })));
+      box.append(body);
+    });
+  }
   openSendCoins() {
     const P = getProfiles(), me = activeProfile();
     // people playing right now on another computer, then the other players on this one
@@ -2063,6 +2085,14 @@ export class Game {
             button('🎨 Skins', mode === 'skins' ? 'btn-green btn-small' : 'btn-small', () => { mode = 'skins'; draw(); })));
         } else mode = 'coins';
         if (mode === 'skins' && target?.online) {
+          const tgt = target.online;
+          const ask = button(`🙏 Ask ${name} to share their skins with you`, 'btn-small', () => {
+            if (this.realTime < this.askedAt + 15) { toast(`⏳ You just asked! Wait for ${name} to answer.`, '', 2200); return; }
+            if (!this.net.askSkins(tgt)) { toast(`😕 ${name} isn't playing right now. Try again!`, 'bad', 2400); return; }
+            this.askedAt = this.realTime; this.audio.click();
+            toast(`🙏 Asked ${name} to share their skins! If they say yes, you'll get them in a moment.`, 'good', 3600);
+          });
+          body.append(el('div', { class: 'action-row' }, ask));
           if (!mySkins.length) {
             body.append(el('p', { text: 'You don\'t have any skins to send yet. Buy some in Shop → Skins!' }));
             box.append(body); return;
