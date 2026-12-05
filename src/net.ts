@@ -247,11 +247,11 @@ export class Multiplayer {
       }
     }
     for (const o of this.others.values()) {
-      // their family: at home they stand on the other side of your room (mirrored), so they don't bump into yours
+      // their family (the ones at home stay in their own house; ones following them walk along outside)
       for (const f of o.fam) {
         let tx = f.tx, tz = f.tz, tyaw = f.tyaw;
         if (f.home) { tx = (me.homeX ?? 0) + f.tx; tz = (me.homeZ ?? 0) + f.tz; tyaw = -f.tyaw; }
-        const fs = f.region === me.region && Math.hypot(tx - me.x, tz - me.z) < 160 && !(o.hidden && !f.home);
+        const fs = !f.home && f.region === me.region && Math.hypot(tx - me.x, tz - me.z) < 160 && !(o.hidden && !f.home);
         f.rig.root.visible = fs;
         if (!fs) { f.x = tx; f.y = f.ty; f.z = tz; f.yaw = tyaw; continue; }
         const k = Math.min(1, dt * 8);
@@ -264,7 +264,8 @@ export class Multiplayer {
         animateRig(f.rig, dt, { speed: f.speed < 0.3 ? 0 : f.speed, airborne: false, attack: null, attackT: 0, windup: 0 });
       }
       // only show players who are in the same place as you (the world, the zoo, the play room…)
-      const same = o.rig.root.userData.region === me.region && Math.hypot(o.tx - me.x, o.tz - me.z) < 160;
+      // inside your house it's just you and your family: everyone has their own house
+      const same = me.region !== 'myhouse' && o.rig.root.userData.region === me.region && Math.hypot(o.tx - me.x, o.tz - me.z) < 160;
       o.rig.root.visible = same && !o.hidden;
       if (!same) { o.x = o.tx; o.y = o.ty; o.z = o.tz; continue; }
       const k = Math.min(1, dt * 10);
