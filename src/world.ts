@@ -11,7 +11,7 @@ import { Jungle } from './jungle';
 import { terrainHeight, fbm, noise2, rng, smoothstep, CollisionWorld, PITS, WATER_LEVEL, inPit, Collider, MOUNTAIN } from './terrain';
 import {
   PLATFORMS, BOARDWALK, LANDMARKS, SPECIAL_TREES, HIDDEN_CLEARING, MUSHROOM_RING, FALLEN_LOG, TERMITES,
-  FOOD_SPAWNS, OPP_SPAWNS, pathZ, nearPlace, TUTORIAL_RING, Platform, MAP_SPOTS, FRIEND_SPOTS,
+  FOOD_SPAWNS, OPP_SPAWNS, pathZ, nearPlace, NEIGHBOR, TUTORIAL_RING, Platform, MAP_SPOTS, FRIEND_SPOTS,
 } from './layout';
 import { groundDetailTexture, barkTexture, rockTexture, signTexture, softDotTexture, plankTexture, drawSign } from './textures';
 
@@ -437,6 +437,7 @@ export class World {
     if (Math.hypot(x, z) < 16 + extra) return true; // clearing
     if (Math.abs(x) < 4 + extra && z < -120) return true; // the way over the hill to Wonder Valley
     if (nearPlace(x, z, extra)) return true; // the extra places to explore
+    if (Math.hypot(x - NEIGHBOR.x, z - NEIGHBOR.z) < 12 + extra) return true; // the house next door
     if (Math.hypot(x - MOUNTAIN.x, z - MOUNTAIN.z) < MOUNTAIN.top + 3 + extra) return true; // the mountain top
     for (const p of FRIEND_SPOTS) if (Math.hypot(x - p.x, z - (p.z + 1)) < 6.5 + extra) return true; // friends' houses in the forest
     if (Math.abs(z - pathZ(x)) < 3.2 + extra) return true;

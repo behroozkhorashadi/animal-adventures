@@ -82,6 +82,7 @@ const FLAT_SPOTS: { x: number; z: number; r: number; h?: number }[] = [
   { x: 167, z: 35, r: 14 }, { x: 118, z: -34, r: 8 },
   { x: 205, z: -60, r: 22 },   // the Ancient Pyramid
   { x: 35, z: -60, r: 10, h: -1.2 }, // the Frog Pond
+  { x: 24, z: -8, r: 14 },          // the house next door
 ];
 function rawAt(x: number, z: number) {
   const E = WORLD.zoneEdge;

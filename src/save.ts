@@ -38,7 +38,9 @@ export interface SaveData {
   mode?: 1 | 2;                    // game mode 2 = fast & hard
   secretMaps?: string[];          // secret maps you've found
   secretsOpened?: string[];       // secret doors you've unlocked
-  infiniteCoins?: boolean;        // secret code INFINITY: buying never uses up coins
+  infiniteCoins?: boolean;
+  /** the day you last won each Fun World's game (coins once a day per world) */
+  funWins?: Record<string, string>;        // secret code INFINITY: buying never uses up coins
   treehouseChest?: string;
   mountainChest?: string;
   climbedMountain?: boolean;

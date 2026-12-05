@@ -15,7 +15,8 @@ import { World } from './world';
 import { terrainHeight, zoneAt, isMud, inPit, FISH_LAGOON, MOUNTAIN } from './terrain';
 import { TREASURES, buildTreasureMeshes } from './valley';
 import { updateIgloo } from './places';
-import { FOOD_SPAWNS, OPP_SPAWNS, FOOD_NAMES, TUTORIAL_RING, MAP_SPOTS, FoodType, HUMAN_SPAWNS, DISHES, RECIPES, cookResult, BARN, HUMAN_HOMES, HumanHome, FRIEND_SPOTS } from './layout';
+import { FunWorlds, FUN_WORLDS, funWorldCenter } from './worlds';
+import { FOOD_SPAWNS, OPP_SPAWNS, FOOD_NAMES, TUTORIAL_RING, MAP_SPOTS, FoodType, HUMAN_SPAWNS, DISHES, RECIPES, cookResult, BARN, HUMAN_HOMES, HumanHome, FRIEND_SPOTS, NEIGHBOR } from './layout';
 import { AnimalRig, buildPlayerAnimal, animateRig, setRigGlow, disposeRig, buildOpponent } from './animals';
 import { buildHome, HomeBuild, TREEHOUSE, TREEHOUSE_FADE, treehouseColliders } from './homes';
 import { FoodItem, makeFoodItem, CoinToken, makeCoin, removeCoin, buildMapScroll, buildBeam, buildFoodMesh } from './pickups';
@@ -31,7 +32,7 @@ import { SECRET_SPOTS, SecretSpot } from './secretspots';
 import { initVoice, voiceAvailable, startListening, Listening } from './voice';
 import { makeDream } from './family';
 import { initFamilyBrain, familyReply, familyChatter, friendChatter, smartRepliesAvailable, ChatTurn, FamilyContext } from './family';
-import { plankTexture, roofTexture } from './textures';
+import { plankTexture, roofTexture, signTexture } from './textures';
 import { buildFarmAnimal, FarmKind, addBow, sleepPose } from './animals';
 import { OrbitCam } from './camera';
 import { Audio } from './audio';
@@ -171,6 +172,7 @@ export class Game {
     this.net = new Multiplayer(this.scene);
     this.net.onCount = (n) => { const c = $('online-chip'); c.hidden = !this.net.online; c.textContent = n ? `👥 ${n + 1} playing` : '👥 Just you'; $('btn-emote').hidden = !this.net.online; };
     this.net.onAskSkins = (from, peer) => this.askedForSkins(from, peer);
+    this.net.onTimeChange = (v) => { this.world.timeOfDay = v; this.save.timeOfDay = v; };
     this.net.onFight = (kind, from, peer) => this.onFightMsg(kind, from, peer);
     this.net.onPlayHit = (from, peer, dmg) => this.takePlayHit(peer, dmg);
     this.net.onGift = (from, amount, skins) => {
@@ -293,6 +295,28 @@ export class Game {
     GAME_MODE.level = this.save.mode ?? 1;
     this.world.timeOfDay = this.save.timeOfDay ?? 0.08;
     this.interior = new Interior(this.scene, this.world.collision);
+    const G = this;
+    this.funWorlds = new FunWorlds({
+      scene: this.scene, collision: this.world.collision, pos: this.pos,
+      yaw: () => G.yaw, setYaw: (y) => { G.yaw = y; },
+      launch: (vy) => { G.vy = vy; G.grounded = false; },
+      wade: (y) => { G.pos.y = y; G.vy = Math.max(0, G.vy); G.grounded = true; G.groundY = y; },
+      grounded: () => G.grounded,
+      runSpeed: () => G.def.speed,
+      frozen: () => G.respawning || !!G.scripted,
+      toast: (t, k, ms) => toast(t, k ?? '', ms),
+      sfx: (k) => { const a = G.audio as unknown as Record<string, (() => void) | undefined>; const m: Record<string, string> = { win: 'victory', lose: 'miss', hurt: 'hurt', coin: 'coin', hit: 'hit', boing: 'boing', splash: 'splash', click: 'click', miss: 'miss', jump: 'jump', bell: 'bell' }; a[m[k]]?.call(G.audio); },
+      sparkle: (p, c, n) => { G.effects.push(sparkleBurst(G.scene, p, c, n)); },
+      ride: (pts, times) => { G.scripted = { pts, times, t: 0, slide: true }; },
+      reward: (id, won) => {
+        if (!won) return 0;
+        const day = new Date().toDateString(), wins = (G.save.funWins ??= {});
+        if (wins[id] === day) return 0;
+        wins[id] = day; G.save.coins += 25; G.persist(); return 25;
+      },
+      goHome: () => G.travelTo('home'),
+      species: () => G.species,
+    });
     this.buildLagoon();
     this.barn = new Barn(this.scene, this.world.collision, this.save.rescued);
     HUMAN_HOMES.forEach((home, i) => {
@@ -724,7 +748,7 @@ export class Game {
     toast(f.golden ? "✨🐟 WOW! You caught a GOLDEN fish! It's in your bag." : "🐟 Gotcha! You caught a fish! It's in your bag.", 'good', 2400);
   }
   /** Riding along a path (down the slide!). */
-  private scripted: { pts: THREE.Vector3[]; times: number[]; t: number } | null = null;
+  private scripted: { pts: THREE.Vector3[]; times: number[]; t: number; slide?: boolean } | null = null;
   rideSlide() {
     const S = TOYS.slide;
     const pts = [new THREE.Vector3(S.x, 0, S.z - 4.9), new THREE.Vector3(S.x, 3.65, S.z - 4.3), new THREE.Vector3(S.x, 3.65, S.z - 2.0), new THREE.Vector3(S.x, 3.5, S.z - 1.5), new THREE.Vector3(S.x, 0.2, S.z + 4.6), new THREE.Vector3(S.x, 0, S.z + 6)];
@@ -835,9 +859,9 @@ export class Game {
     };
     if (this.scripted) {
       this.updateScripted(dt);
-      const sc = this.scripted as { pts: THREE.Vector3[]; times: number[]; t: number } | null;
-      const sliding = !!sc && sc.t > sc.times[3] && sc.t < sc.times[4];
-      const climbingUp = !!sc && sc.t < sc.times[1];
+      const sc = this.scripted as { pts: THREE.Vector3[]; times: number[]; t: number; slide?: boolean } | null;
+      const sliding = !!sc && (sc.slide ? sc.t < sc.times[sc.times.length - 1] : sc.t > sc.times[3] && sc.t < sc.times[4]);
+      const climbingUp = !!sc && !sc.slide && sc.t < sc.times[1];
       showMe(sliding ? 0.45 : climbingUp ? -1.1 : 0, sliding ? 0 : 3);
       return;
     }
@@ -917,7 +941,7 @@ export class Game {
     if (this.grounded && this.speedNow > 5 && this.dustTimer <= 0) { this.dustTimer = 0.28; this.dust(2); }
 
     // ---- vertical
-    let g = PHYSICS.gravity;
+    let g = PHYSICS.gravity * (this.inFunWorld ? this.funWorlds.gravity : 1);
     if (this.vy < 0) g *= def.fallGravityMult;
     this.vy -= g * dt;
     if (def.fallGravityMult < 1 && this.vy < -4.5) this.vy = -4.5; // chicken flutters down
@@ -1065,6 +1089,7 @@ export class Game {
   }
 
   doAttack(kind: 'scratch' | 'bite') {
+    if (this.inFunWorld && this.funWorlds.attack()) return;
     if (this.cd[kind] > 0 || this.attack?.kind === 'special') return;
     this.cd[kind] = kind === 'scratch' ? COMBAT.scratchCooldown : COMBAT.biteCooldown;
     this.attack = { kind, t: 0, dur: kind === 'scratch' ? 0.28 : 0.36 };
@@ -1546,6 +1571,7 @@ export class Game {
   net!: Multiplayer;
   /** Which place you're in, so you only see friends who are in the same place. */
   private regionKey() {
+    if (this.inFunWorld) return 'fw' + this.funWorlds.current;
     if (this.inAquarium) return 'aqua';
     if (this.inPlayroom) return 'play';
     if (this.inZoo) return 'zoo';
@@ -2559,7 +2585,9 @@ export class Game {
   /** Inside the Big Play Room with all your pets. */
   get inPlayroom() { return this.pos.z < -1400 && this.pos.z > -1700; }
   /** Inside your Aquarium. */
-  get inAquarium() { return this.pos.z < -1700; }
+  get inAquarium() { return this.pos.z < -1700 && this.pos.z > -2200; }
+  get inFunWorld() { return this.pos.z < -2200; }
+  funWorlds!: FunWorlds;
 
   /** Stairs buttons: hop to the top or bottom of the stairs. */
   useStairs(goUp: boolean) {
@@ -3027,7 +3055,7 @@ export class Game {
 
   // ---- Human houses: open with F, close with L, raid the fridge
   get inHumanHouse(): number {
-    if (this.pos.z > -300 || this.pos.x < 250) return -1;
+    if (this.pos.z > -300 || this.pos.x < 250 || this.pos.z < -700) return -1;
     return this.hhouses.findIndex((h) => Math.abs(this.pos.x - h.interior.origin.x) < 25);
   }
   setHumanDoor(i: number, open: boolean) {
@@ -4410,7 +4438,9 @@ export class Game {
     this.aquarium.update(dt, this.realTime, this.inAquarium, this.inTank ? this.pos : null);
     this.updateLostPets(dt);
     this.updatePvp();
-    if (this.started) this.net.update(dt, this.realTime, { name: activeProfile().name, girl: !!this.save.girl, species: this.species, skin: this.save.equippedSkins[this.species] ?? '', x: this.pos.x, y: this.pos.y, z: this.pos.z, yaw: this.yaw, speed: this.respawning ? 0 : this.speedNow, swim: this.swimming, region: this.regionKey(), invisible: this.invisible, family: this.familyForNet(), homeX: this.homeCenter().x, homeZ: this.homeCenter().z }, this.rig);
+    this.updateNeighbor();
+    if (this.started) this.funWorlds.update(dt, this.realTime);
+    if (this.started) this.net.update(dt, this.realTime, { name: activeProfile().name, girl: !!this.save.girl, species: this.species, skin: this.save.equippedSkins[this.species] ?? '', x: this.pos.x, y: this.pos.y, z: this.pos.z, yaw: this.yaw, speed: this.respawning ? 0 : this.speedNow, swim: this.swimming, region: this.regionKey(), invisible: this.invisible, family: this.familyForNet(), homeX: this.homeCenter().x, homeZ: this.homeCenter().z, homeTier: this.liveTier, neighborFront: this.neighbor?.front, timeOfDay: this.world.timeOfDay }, this.rig);
     this.updateFetch(dt);
     this.updatePetGame(dt);
     this.updateNeeds(dt);
@@ -4435,6 +4465,7 @@ export class Game {
     if (onLeash) act = { label: '🦮 On a leash… (escape only from your cage)', fn: () => this.wiggle() };
     else if (hha) act = hha;
     else if (this.swimming && !this.respawning && this.seaFriendNear()) { const w = this.seaFriendNear()!; act = { label: `💙 Make friends with the ${SEA_INFO[w.kind].name} ${SEA_INFO[w.kind].emoji}`, fn: () => this.befriendSea(w) }; }
+    else if (this.inFunWorld && !this.respawning && !this.scripted) act = this.funWorlds.action();
     else if (this.inAquarium && !this.respawning) {
       const tn = this.aquarium.tankNear(this.pos.x, this.pos.z), nearTank = tn === 'big' || tn >= 0;
       const sp = this.inTank ? this.aquarium.nearestPet(this.pos) : null;
@@ -4660,7 +4691,7 @@ export class Game {
     $('fade-text').textContent = this.indoors ? '💤 You and Baby Pip snuggle up… Zzz' : '💤 Zzz…';
     $('fade').classList.add('on');
     this.later(1.6, () => {
-      this.world.timeOfDay = 0.03;
+      this.world.timeOfDay = 0.03; this.net.setTime(0.03);
       this.dayCount++;
       this.persist();
       $('fade').classList.remove('on');
@@ -5107,19 +5138,49 @@ export class Game {
     this.placeMyPets();
     this.setDoorOpen(this.doorOpen);
     const h = WORLD.home, y = this.world.homeAnchor.position.y;
+    this.homeColliders = this.houseColliders(tier, h.x, h.z, y);
+    // Treehouse Mansion: stairs up the side, a porch and a room in the tree
+    this.treehouseFade = [];
+    if (tier === 4) {
+      this.home.group.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m && m.name === TREEHOUSE_FADE && !this.treehouseFade.includes(m)) this.treehouseFade.push(m); });
+    }
+  }
+
+  /** The solid walls of a house of this tier, standing at (hx, hz). */
+  private houseColliders(tier: number, hx: number, hz: number, y: number): Collider[] {
+    const out: Collider[] = [];
     const add = (minX: number, maxX: number, minZ: number, maxZ: number, top: number) =>
-      this.homeColliders.push(this.world.collision.add({ kind: 'box', minX: h.x + minX, maxX: h.x + maxX, minZ: h.z + minZ, maxZ: h.z + maxZ, top: y + top }));
+      out.push(this.world.collision.add({ kind: 'box', minX: hx + minX, maxX: hx + maxX, minZ: hz + minZ, maxZ: hz + maxZ, top: y + top }));
     if (tier === 0) add(-1.4, 1.4, -1.0, 0.2, 100);
     else if (tier === 1) add(-2.1, 2.1, -1.9, 1.9, 100);
     else if (tier === 2) { add(-3.1, 3.1, -2.6, 2.6, 100); add(-1.7, 1.7, 2.5, 4.1, 0.7); }
     else { add(-4.6, 4.6, -3.6, 3.6, 100); add(-7.6, -4.4, -2.4, 2.8, 100); add(4.4, 7.6, -2.4, 2.8, 100); add(-2.6, 2.6, 3.5, 5.7, 1.23); add(-1.1, 1.1, 5.6, 6.4, 0.72); }
-    // Treehouse Mansion: stairs up the side, a porch and a room in the tree
-    this.treehouseFade = [];
     if (tier === 4) {
       const tc = treehouseColliders();
-      for (const b of tc.boxes) this.homeColliders.push(this.world.collision.add({ kind: 'box', minX: h.x + b.minX, maxX: h.x + b.maxX, minZ: h.z + b.minZ, maxZ: h.z + b.maxZ, top: y + b.top, bottom: b.bottom !== undefined ? y + b.bottom : undefined }));
-      this.homeColliders.push(this.world.collision.add({ kind: 'cyl', x: h.x + tc.trunk.x, z: h.z + tc.trunk.z, r: tc.trunk.r, top: y + tc.trunk.top }));
-      this.home.group.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m && m.name === TREEHOUSE_FADE && !this.treehouseFade.includes(m)) this.treehouseFade.push(m); });
+      for (const b of tc.boxes) out.push(this.world.collision.add({ kind: 'box', minX: hx + b.minX, maxX: hx + b.maxX, minZ: hz + b.minZ, maxZ: hz + b.maxZ, top: y + b.top, bottom: b.bottom !== undefined ? y + b.bottom : undefined }));
+      out.push(this.world.collision.add({ kind: 'cyl', x: hx + tc.trunk.x, z: hz + tc.trunk.z, r: tc.trunk.r, top: y + tc.trunk.top }));
+    }
+    return out;
+  }
+
+  // ---------------- The house next door (a brother or sister playing at the same time) ----------------
+  private neighbor: { peer: string; tier: number; name: string; group: THREE.Group; cols: Collider[]; front: { x: number; z: number } } | null = null;
+  private updateNeighbor() {
+    const o = [...this.net.others.entries()].find(([, q]) => q.homeTier >= 0 && q.homeTier < HOMES.length);
+    const want = o ? { peer: o[0], tier: o[1].homeTier, name: o[1].name } : null;
+    const n = this.neighbor;
+    if (n && (!want || want.peer !== n.peer || want.tier !== n.tier || want.name !== n.name)) {
+      n.group.removeFromParent(); for (const c of n.cols) this.world.collision.remove(c); this.neighbor = null;
+    }
+    if (want && !this.neighbor) {
+      const b = buildHome(want.tier), y = terrainHeight(NEIGHBOR.x, NEIGHBOR.z);
+      b.group.position.set(NEIGHBOR.x, y, NEIGHBOR.z); this.scene.add(b.group);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.0), new THREE.MeshStandardMaterial({ map: signTexture([`🏡 ${want.name}'s House`], 640, 178), roughness: 0.8, side: THREE.DoubleSide }));
+      const sz = Math.max(3, b.halfD) + 3.2;
+      sign.position.set(-3.2, 1.6, sz); b.group.add(sign);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.6, 6), new THREE.MeshStandardMaterial({ color: 0x7a5a3a })); post.position.set(-3.2, 0.8, sz - 0.05); b.group.add(post);
+      this.neighbor = { ...want, group: b.group, cols: this.houseColliders(want.tier, NEIGHBOR.x, NEIGHBOR.z, y), front: { x: NEIGHBOR.x, z: NEIGHBOR.z + Math.max(3, b.halfD) + 1.8 } };
+      toast(`🏡 ${want.name} lives right next door! Their ${HOMES[want.tier].name} is next to your home.`, 'good', 3600);
     }
   }
 
@@ -5400,6 +5461,9 @@ export class Game {
     if (playing) {
       this.now += dt;
       this.world.timeOfDay = (this.world.timeOfDay + dt / DAY_LENGTH) % 1;
+      // playing with someone? keep the same day and night as them
+      const ct = this.net.clockTime();
+      if (ct !== null) { let d = ct - this.world.timeOfDay; if (d > 0.5) d -= 1; if (d < -0.5) d += 1; if (Math.abs(d) > 0.004) this.world.timeOfDay = ct; }
       if (Math.floor(this.now / 30) !== Math.floor((this.now - dt) / 30)) this.persist();
       for (const tm of [...this.timers]) if (this.now >= tm.at) { this.timers = this.timers.filter((q) => q !== tm); tm.fn(); }
       this.updatePlayer(dt);
@@ -5850,7 +5914,35 @@ export class Game {
         cards.append(card);
       }
       body.append(cards);
+      body.append(el('h3', { text: '🌍 Fun Worlds: each one has a game to play!' }));
+      const fw = el('div', { class: 'cards' });
+      FUN_WORLDS.forEach((w, i) => {
+        const isHere = this.inFunWorld && this.funWorlds.current === i;
+        fw.append(el('div', { class: 'card' + (isHere ? ' selected' : '') },
+          el('div', { class: 'place-art', text: w.emoji, style: `background:#${w.ground.toString(16).padStart(6, '0')}` }),
+          el('div', { class: 'name', text: w.name }),
+          el('div', { class: 'desc', text: `${w.blurb} Game: ${w.game}.` }),
+          isHere ? el('span', { class: 'status equipped', text: 'You are here' }) : button('Go!', 'btn-green btn-small', () => this.travelToWorld(i), fighting)));
+      });
+      body.append(fw);
       box.append(body);
+    });
+  }
+  /** Off to one of the Fun Worlds. */
+  travelToWorld(i: number) {
+    if (this.captive || this.opps.some((o) => o.engaged)) return;
+    this.seat = null; this.closeModal();
+    if (this.riding) this.dismountHorse(true);
+    if (this.board) this.toggleBoard();
+    const w = FUN_WORLDS[i], c = funWorldCenter(i);
+    this.respawning = true; this.audio.gate();
+    $('fade-text').textContent = `${w.emoji} Off to ${w.name}!`;
+    $('fade').classList.add('on');
+    this.later(1.1, () => {
+      this.pos.set(c.x, 0, c.z + 32); this.vy = 0; this.yaw = Math.PI; this.grounded = true; this.groundY = 0; this.lunge = null;
+      this.cam.reset(this.yaw, true);
+      $('fade').classList.remove('on');
+      this.later(0.3, () => { this.respawning = false; });
     });
   }
 
@@ -6045,7 +6137,7 @@ export class Game {
     if (this.respawning) return;
     const tod = this.world.timeOfDay;
     const night = tod >= 0.6 && tod < 0.97;
-    this.world.timeOfDay = night ? 0.12 : 0.64;
+    this.world.timeOfDay = night ? 0.12 : 0.64; this.net.setTime(this.world.timeOfDay);
     this.save.timeOfDay = this.world.timeOfDay; this.persist();
     toast(night ? '☀️ Good morning! It\'s daytime now.' : '🌙 It\'s nighttime now! Watch out for dinosaurs… (tap the button again for morning)', night ? 'good' : 'gold', 2600);
   }

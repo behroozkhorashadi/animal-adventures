@@ -12,7 +12,13 @@ export interface LocalState { name: string; girl: boolean; species: Species; ski
   /** your Mom, Dad and Baby Pip, so the other player can see them too */
   family?: FamMember[];
   /** the middle of your house's main room (family at home is sent relative to it) */
-  homeX?: number; homeZ?: number }
+  homeX?: number; homeZ?: number;
+  /** which house you live in (so you show up next door to each other) */
+  homeTier?: number;
+  /** the front of their house next door, where their family hangs out */
+  neighborFront?: { x: number; z: number };
+  /** the time of day (0..1), so everyone playing has day and night together */
+  timeOfDay?: number }
 /** i: 0 Mom, 1 Dad, 2 Baby Pip. at: 0 = at home in the house, 1 = with you (your region), 2 = out in the world */
 export interface FamMember { i: number; x: number; y: number; z: number; yaw: number; at: 0 | 1 | 2 }
 const FAM_NAMES = ['Mom', 'Dad', 'Baby Pip'];
@@ -41,6 +47,10 @@ interface Other {
   fam: OtherFam[];
   /** their play-fight hearts (-1 = not in a play fight) */
   fightHP: number;
+  /** the house they live in (-1 = not known) */
+  homeTier: number;
+  /** their time of day (-1 = not known) */
+  td: number;
   girl: boolean; skin: string;
 }
 
@@ -83,6 +93,19 @@ export class Multiplayer {
   private seenAsks = new Map<string, number>();
   /** Someone on another computer is asking you to share your skins. */
   onAskSkins?: (from: string, peer: string) => void;
+  /** Shared day and night */
+  private myPeer = '';
+  private timeReq: { v: number; at: number } | null = null;
+  private timeReqAt = 0;
+  onTimeChange?: (v: number) => void;
+  /** You changed the time (Make it Day/Night, or slept): tell everyone. */
+  setTime(v: number) { this.timeReq = { v: Math.round(v * 1000) / 1000, at: Date.now() }; this.timeReqAt = this.timeReq.at; this.lastSent = ''; }
+  /** The time of day to follow: whoever has the "smallest" name tag of the room keeps the clock, the rest follow. null = you keep it. */
+  clockTime(): number | null {
+    let best: Other | null = null, bestPeer = this.myPeer;
+    for (const [peer, o] of this.others) if (o.td >= 0 && (!bestPeer || peer < bestPeer)) { best = o; bestPeer = peer; }
+    return best ? best.td : null;
+  }
   /** Play fights: asking, saying yes or no, stopping, and the hits you land. */
   private fightMsg = { t: '', at: 0, k: '' };
   private seenFight = new Map<string, number>();
@@ -192,6 +215,7 @@ export class Multiplayer {
     // only this window is "me": a brother or sister signed into the same account on another computer still counts as someone else
     const meTab = (p: RoomPeer) => (p.sameTab ?? p.isMe);
     const myPeer = peers.find(meTab)?.peer ?? '';
+    this.myPeer = myPeer;
     for (const p of peers) {
       if (meTab(p)) continue;
       const pr = p.presence || {};
@@ -245,7 +269,7 @@ export class Multiplayer {
         const tag = textSprite(`${PLAYER_ANIMALS[sp].icon} ${name}`, 'rgba(60,40,120,0.85)', '#ffffff', 2.4);
         tag.position.set(0, rig.height + 0.45, 0); rig.root.add(tag);
         this.scene.add(rig.root);
-        o = { name, species: sp, girl, skin, fam: [], fightHP: -1, rig, key, tag, bubble: null, bubbleUntil: 0, lastEmoteAt: 0, x: num(pr.x), y: num(pr.y), z: num(pr.z), yaw: num(pr.r), tx: 0, ty: 0, tz: 0, tyaw: 0, speed: 0, swim: false, seenAt: 0 };
+        o = { name, species: sp, girl, skin, fam: [], fightHP: -1, homeTier: -1, td: -1, rig, key, tag, bubble: null, bubbleUntil: 0, lastEmoteAt: 0, x: num(pr.x), y: num(pr.y), z: num(pr.z), yaw: num(pr.r), tx: 0, ty: 0, tz: 0, tyaw: 0, speed: 0, swim: false, seenAt: 0 };
         this.others.set(p.peer, o);
         joinedName = name;
       }
@@ -253,6 +277,11 @@ export class Multiplayer {
       o.tx = num(pr.x, o.tx); o.ty = num(pr.y, o.ty); o.tz = num(pr.z, o.tz); o.tyaw = num(pr.r, o.tyaw);
       o.speed = Math.max(0, Math.min(20, num(pr.m))); o.swim = pr.w === true; o.hidden = pr.iv === true;
       o.fightHP = Math.max(-1, Math.min(100, num(pr.fh, -1)));
+      o.homeTier = Number.isInteger(pr.ht) ? (pr.ht as number) : -1;
+      const td = num(pr.td, -1); o.td = td >= 0 && td < 1 ? td : -1;
+      // someone pressed Make it Day/Night (or slept): everyone changes together
+      const tq = pr.tq as Record<string, unknown> | undefined, tqv = num(tq?.v, -1), tqa = num(tq?.at);
+      if (tqv >= 0 && tqv < 1 && tqa > this.timeReqAt) { const fresh = this.timeReqAt > 0 || Date.now() - tqa < 60000; this.timeReqAt = tqa; if (fresh) this.onTimeChange?.(tqv); }
       o.rig.root.userData.region = str(pr.rg, 24);
       this.syncFamily(o, pr.fm, o.rig.root.userData.region as string);
       const et = num(pr.et);
@@ -276,7 +305,7 @@ export class Multiplayer {
       const t = performance.now();
       if (t - this.sentAt > 110) {
         const r2 = (v: number) => Math.round(v * 100) / 100;
-        const pres = { v: 1, n: me.name.slice(0, 16), g: me.girl, sp: me.species, sk: me.skin, x: r2(me.x), y: r2(me.y), z: r2(me.z), r: r2(me.yaw), m: r2(me.speed), w: me.swim, rg: me.region, iv: !!me.invisible, fm: (me.family ?? []).slice(0, 3).map((f) => [f.i, r2(f.x), r2(f.y), r2(f.z), r2(f.yaw), f.at]), e: this.myEmote.text, et: this.myEmote.at, gf: this.gifts.map((g) => (g.s.length ? { i: g.i, t: g.t, a: g.a, s: g.s } : { i: g.i, t: g.t, a: g.a })), ak: this.acks, sa: this.myAsk.t ? this.myAsk : undefined, pf: this.fightMsg.t ? this.fightMsg : undefined, ph: this.hits, fh: this.myFightHP };
+        const pres = { v: 1, n: me.name.slice(0, 16), g: me.girl, sp: me.species, sk: me.skin, x: r2(me.x), y: r2(me.y), z: r2(me.z), r: r2(me.yaw), m: r2(me.speed), w: me.swim, rg: me.region, iv: !!me.invisible, fm: (me.family ?? []).slice(0, 3).map((f) => [f.i, r2(f.x), r2(f.y), r2(f.z), r2(f.yaw), f.at]), e: this.myEmote.text, et: this.myEmote.at, gf: this.gifts.map((g) => (g.s.length ? { i: g.i, t: g.t, a: g.a, s: g.s } : { i: g.i, t: g.t, a: g.a })), ak: this.acks, sa: this.myAsk.t ? this.myAsk : undefined, pf: this.fightMsg.t ? this.fightMsg : undefined, ph: this.hits, fh: this.myFightHP, ht: me.homeTier ?? -1, td: me.timeOfDay !== undefined ? Math.round(me.timeOfDay * 1000) / 1000 : undefined, tq: this.timeReq ?? undefined };
         const s = JSON.stringify(pres);
         if (s !== this.lastSent) { this.lastSent = s; this.sentAt = t; void this.room.presence(pres).catch(() => { /* try again next time */ }); }
       }
@@ -285,8 +314,10 @@ export class Multiplayer {
       // their family (the ones at home stay in their own house; ones following them walk along outside)
       for (const f of o.fam) {
         let tx = f.tx, tz = f.tz, tyaw = f.tyaw;
-        if (f.home) { tx = (me.homeX ?? 0) + f.tx; tz = (me.homeZ ?? 0) + f.tz; tyaw = -f.tyaw; }
-        const fs = !f.home && f.region === me.region && Math.hypot(tx - me.x, tz - me.z) < 160 && !(o.hidden && !f.home);
+        // at home: they hang out in front of their house next door
+        const nf = me.neighborFront;
+        if (f.home && nf) { tx = nf.x + (f.i - 1) * 1.4; tz = nf.z + (f.i === 2 ? 0.6 : 0); tyaw = 0; }
+        const fs = (f.home ? !!nf && me.region === 'world' : f.region === me.region) && Math.hypot(tx - me.x, tz - me.z) < 160 && !(o.hidden && !f.home);
         f.rig.root.visible = fs;
         if (!fs) { f.x = tx; f.y = f.ty; f.z = tz; f.yaw = tyaw; continue; }
         const k = Math.min(1, dt * 8);

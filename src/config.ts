@@ -422,10 +422,14 @@ export const VALLEY = { minX: -63, maxX: 63, minZ: -255, maxZ: -150, ridgeZ: -14
 // The Human Village lies north of the forest, over the big hill.
 export const VILLAGE = { minX: -63, maxX: 63, minZ: 72, maxZ: 160, ridgeZ: 69 };
 
+/** The 10 Fun Worlds (see worlds.ts): far away in a row, each its own little world. */
+export const FUN_WORLD = { z: -2600, x0: -1350, step: 300, half: 40 };
+
 /** Walkable bounds for whichever region a point is in. */
 export function regionBounds(x: number, z: number) {
   if (z > 500) return JUNGLE;
   if (z > 200) return ANTARCTICA;
+  if (z < -2200) { const cx = FUN_WORLD.x0 + Math.max(0, Math.min(9, Math.round((x - FUN_WORLD.x0) / FUN_WORLD.step))) * FUN_WORLD.step; return { minX: cx - FUN_WORLD.half, maxX: cx + FUN_WORLD.half, minZ: FUN_WORLD.z - FUN_WORLD.half, maxZ: FUN_WORLD.z + FUN_WORLD.half }; } // a Fun World
   if (z < -1700) return { minX: -47.5, maxX: 47.5, minZ: -1947.5, maxZ: -1852.5 }; // the Aquarium (it's huge!)
   if (z < -1400) return { minX: -31.5, maxX: 31.5, minZ: -1631.5, maxZ: -1568.5 }; // the Big Play Room
   if (z < -1000) return { minX: -34, maxX: 34, minZ: -1278, maxZ: -1122 }; // inside the Magic Zoo

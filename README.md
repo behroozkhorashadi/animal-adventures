@@ -193,6 +193,22 @@ This writes the whole game as one self-contained file, `dist-single/index.html`,
 
 **🙏 Ask for someone's skins:** when a brother or sister is playing at the same time, tap your coins → pick them → **🎨 Skins** → **🙏 Ask … to share their skins with you**. They get a pop-up saying you're asking. If they tap **🎁 Yes, send all**, you get a copy of every skin they have, and they keep theirs too. "Not now" says no. You can ask again after 15 seconds.
 
+**🌍 10 Fun Worlds:** open **🧭 Travel** and scroll down to **Fun Worlds**. Each one is its own little world with a game to play: stand on the glowing pad and press **A** to start (3, 2, 1, GO!). Win a world's game to get 25 coins (once a day per world). Walk through the purple portal (or use Travel) to go home.
+1. **🍭 Candy Land**: lollipop trees, gumdrop hills, candy canes and a chocolate river. *Candy Gobble*: gobble 20 candies in 60 seconds.
+2. **🌋 Volcano Island**: a smoking volcano and glowing lava pools. *Lava Dodge*: lava blobs fall where red circles appear. Survive 40 seconds with your 3 hearts.
+3. **🌙 Moon Base**: low gravity, so you jump SUPER high! Craters, a rocket and planet Earth in the sky. *Star Hop*: jump up and grab 10 stars.
+4. **☁️ Cloud Kingdom**: a spiral of fluffy clouds up to a castle in the sky. *Cloud Climb*: jump all the way up and ring the golden bell in 90 seconds.
+5. **🏁 Rainbow Race**: a rainbow race track. *The Big Race*: run through all 8 glowing arches in order and beat a bunny, a lion and a unicorn.
+6. **⚽ Soccer Field**: run into the ball to kick it. *Goal!*: score 5 goals past the penguin goalie in 90 seconds.
+7. **🐹 Mole Meadow**: *Bop the Moles*: run onto a hole when its mole pops up. Golden moles are worth 3. Get 15 in 40 seconds.
+8. **🪩 Disco Island**: a flashing dance floor and a disco ball. *Dance-off*: press the arrow key that shows up, quick! Get 14 of 20 right.
+9. **❄️ Snowball Fort**: *Snowball Toss*: snowmen pop up behind their forts; face one and press 1 or 2 to throw a snowball. Hit 10 in 45 seconds.
+10. **💦 Splash Water Park**: a giant twisty water slide (climb the stairs and press A at the top), a big pool you can wade in, splash geysers that throw you into the air, umbrellas and floaty rings. *Duck Dash*: grab 12 rubber ducks in the pool.
+
+**🏡 The house next door:** when a brother or sister is playing at the same time, their house appears right next to yours (whatever house they live in, with a sign saying whose it is), and their Mom, Dad and Baby Pip hang out in front of it.
+
+**🌗 Day and night together:** when you're playing at the same time, it's daytime for both of you or nighttime for both of you. If either of you presses Make it Day/Night (or sleeps in bed), it changes for both.
+
 **👨‍👩‍👧 See each other's families:** when a brother or sister is playing at the same time, you can see their Mom, Dad and Baby Pip (with name tags like "Player 1's Mom"), and they can see yours. Everyone has their **own house**: inside your house it's just you and your family, and nobody else pops in, even if they're inside their own house at the same time. When family members follow someone outside, everyone can see them walking along in the world. If someone turns invisible, the family following them hides too.
 
 **👻 Invisible (hide-and-seek):** go to your hiding spot and press **P** when there's no pet next to you. You turn invisible: other players can't see you or your name tag, and you look see-through on your own screen so you know where you are. Press P again to come back. (Next to a pet, P still pets it, and while swimming it still catches fish. Wild animals can still find you!)

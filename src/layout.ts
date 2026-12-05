@@ -383,3 +383,6 @@ export function nearPlace(x: number, z: number, extra = 0) {
   for (const p of Object.values(PLACES)) if (Math.hypot(x - p.x, z - p.z) < p.r + extra) return true;
   return false;
 }
+
+/** Where a brother or sister's house appears when they're playing at the same time (right next door). */
+export const NEIGHBOR = { x: 24, z: -8 };
