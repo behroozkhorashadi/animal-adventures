@@ -39,6 +39,8 @@ interface Other {
   hidden?: boolean;
   /** their family */
   fam: OtherFam[];
+  /** their play-fight hearts (-1 = not in a play fight) */
+  fightHP: number;
   girl: boolean; skin: string;
 }
 
@@ -81,6 +83,25 @@ export class Multiplayer {
   private seenAsks = new Map<string, number>();
   /** Someone on another computer is asking you to share your skins. */
   onAskSkins?: (from: string, peer: string) => void;
+  /** Play fights: asking, saying yes or no, stopping, and the hits you land. */
+  private fightMsg = { t: '', at: 0, k: '' };
+  private seenFight = new Map<string, number>();
+  private hits: { i: string; t: string; d: number }[] = [];
+  private seenHits = new Set<string>();
+  /** your play-fight hearts, sent to everyone (-1 = not fighting) */
+  myFightHP = -1;
+  onFight?: (kind: 'ask' | 'yes' | 'no' | 'stop', from: string, peer: string) => void;
+  onPlayHit?: (from: string, peer: string, dmg: number) => void;
+  fightTo(peer: string, k: 'ask' | 'yes' | 'no' | 'stop'): boolean {
+    if (!this.room || !this.others.has(peer)) return false;
+    if (k === 'ask' || k === 'yes') this.hits = [];   // old hits from a last fight don't count
+    this.fightMsg = { t: peer, at: Date.now(), k }; this.lastSent = '';
+    return true;
+  }
+  playHit(peer: string, d: number) {
+    this.hits = [...this.hits, { i: Math.random().toString(36).slice(2, 10), t: peer, d: Math.max(1, Math.min(30, Math.round(d))) }].slice(-6);
+    this.lastSent = '';
+  }
   /** Ask someone playing right now to send you their skins. */
   askSkins(peer: string): boolean {
     if (!this.room || !this.others.has(peer)) return false;
@@ -192,6 +213,19 @@ export class Multiplayer {
         this.seenAsks.set(p.peer, sat);
         if (!(first && Date.now() - sat > 60000)) this.onAskSkins?.(fromName, p.peer);
       }
+      // play fights aimed at this window
+      const pf = pr.pf as Record<string, unknown> | undefined, pfat = num(pf?.at), pfk = str(pf?.k, 6);
+      if (myPeer && pf?.t === myPeer && pfat && pfat !== this.seenFight.get(p.peer) && ['ask', 'yes', 'no', 'stop'].includes(pfk)) {
+        const first = !this.seenFight.has(p.peer);
+        this.seenFight.set(p.peer, pfat);
+        if (!(first && Date.now() - pfat > 60000)) this.onFight?.(pfk as 'ask', fromName, p.peer);
+      }
+      if (myPeer && Array.isArray(pr.ph)) for (const h of (pr.ph as Record<string, unknown>[]).slice(0, 6)) {
+        const id = str(h?.i, 12), d = Math.round(num(h?.d));
+        if (!id || h?.t !== myPeer || this.seenHits.has(id) || d < 1 || d > 30) continue;
+        this.seenHits.add(id);
+        this.onPlayHit?.(fromName, p.peer, d);
+      }
       // they got coins we sent
       if (Array.isArray(pr.ak)) {
         const got = this.gifts.filter((g) => g.t === p.peer && (pr.ak as unknown[]).includes(g.i));
@@ -211,13 +245,14 @@ export class Multiplayer {
         const tag = textSprite(`${PLAYER_ANIMALS[sp].icon} ${name}`, 'rgba(60,40,120,0.85)', '#ffffff', 2.4);
         tag.position.set(0, rig.height + 0.45, 0); rig.root.add(tag);
         this.scene.add(rig.root);
-        o = { name, species: sp, girl, skin, fam: [], rig, key, tag, bubble: null, bubbleUntil: 0, lastEmoteAt: 0, x: num(pr.x), y: num(pr.y), z: num(pr.z), yaw: num(pr.r), tx: 0, ty: 0, tz: 0, tyaw: 0, speed: 0, swim: false, seenAt: 0 };
+        o = { name, species: sp, girl, skin, fam: [], fightHP: -1, rig, key, tag, bubble: null, bubbleUntil: 0, lastEmoteAt: 0, x: num(pr.x), y: num(pr.y), z: num(pr.z), yaw: num(pr.r), tx: 0, ty: 0, tz: 0, tyaw: 0, speed: 0, swim: false, seenAt: 0 };
         this.others.set(p.peer, o);
         joinedName = name;
       }
       o.name = name; o.species = sp;
       o.tx = num(pr.x, o.tx); o.ty = num(pr.y, o.ty); o.tz = num(pr.z, o.tz); o.tyaw = num(pr.r, o.tyaw);
       o.speed = Math.max(0, Math.min(20, num(pr.m))); o.swim = pr.w === true; o.hidden = pr.iv === true;
+      o.fightHP = Math.max(-1, Math.min(100, num(pr.fh, -1)));
       o.rig.root.userData.region = str(pr.rg, 24);
       this.syncFamily(o, pr.fm, o.rig.root.userData.region as string);
       const et = num(pr.et);
@@ -241,7 +276,7 @@ export class Multiplayer {
       const t = performance.now();
       if (t - this.sentAt > 110) {
         const r2 = (v: number) => Math.round(v * 100) / 100;
-        const pres = { v: 1, n: me.name.slice(0, 16), g: me.girl, sp: me.species, sk: me.skin, x: r2(me.x), y: r2(me.y), z: r2(me.z), r: r2(me.yaw), m: r2(me.speed), w: me.swim, rg: me.region, iv: !!me.invisible, fm: (me.family ?? []).slice(0, 3).map((f) => [f.i, r2(f.x), r2(f.y), r2(f.z), r2(f.yaw), f.at]), e: this.myEmote.text, et: this.myEmote.at, gf: this.gifts.map((g) => (g.s.length ? { i: g.i, t: g.t, a: g.a, s: g.s } : { i: g.i, t: g.t, a: g.a })), ak: this.acks, sa: this.myAsk.t ? this.myAsk : undefined };
+        const pres = { v: 1, n: me.name.slice(0, 16), g: me.girl, sp: me.species, sk: me.skin, x: r2(me.x), y: r2(me.y), z: r2(me.z), r: r2(me.yaw), m: r2(me.speed), w: me.swim, rg: me.region, iv: !!me.invisible, fm: (me.family ?? []).slice(0, 3).map((f) => [f.i, r2(f.x), r2(f.y), r2(f.z), r2(f.yaw), f.at]), e: this.myEmote.text, et: this.myEmote.at, gf: this.gifts.map((g) => (g.s.length ? { i: g.i, t: g.t, a: g.a, s: g.s } : { i: g.i, t: g.t, a: g.a })), ak: this.acks, sa: this.myAsk.t ? this.myAsk : undefined, pf: this.fightMsg.t ? this.fightMsg : undefined, ph: this.hits, fh: this.myFightHP };
         const s = JSON.stringify(pres);
         if (s !== this.lastSent) { this.lastSent = s; this.sentAt = t; void this.room.presence(pres).catch(() => { /* try again next time */ }); }
       }

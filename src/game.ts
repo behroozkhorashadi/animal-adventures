@@ -171,6 +171,8 @@ export class Game {
     this.net = new Multiplayer(this.scene);
     this.net.onCount = (n) => { const c = $('online-chip'); c.hidden = !this.net.online; c.textContent = n ? `👥 ${n + 1} playing` : '👥 Just you'; $('btn-emote').hidden = !this.net.online; };
     this.net.onAskSkins = (from, peer) => this.askedForSkins(from, peer);
+    this.net.onFight = (kind, from, peer) => this.onFightMsg(kind, from, peer);
+    this.net.onPlayHit = (from, peer, dmg) => this.takePlayHit(peer, dmg);
     this.net.onGift = (from, amount, skins) => {
       this.save.coins += amount;
       const fresh = skins.filter((id) => !this.save.ownedSkins.includes(id));
@@ -1068,6 +1070,7 @@ export class Game {
     this.attack = { kind, t: 0, dur: kind === 'scratch' ? 0.28 : 0.36 };
     const target = this.findTarget(COMBAT.attackRange);
     if (kind === 'scratch') this.audio.scratch(); else this.audio.bite();
+    if (!target && this.pvpStrike(COMBAT.attackRange, kind === 'scratch' ? 8 : 12)) return;
     if (!target) { this.audio.miss(); return; }
     this.yaw = Math.atan2(target.pos.x - this.pos.x, target.pos.z - this.pos.z);
     this.lastCombat = this.now;
@@ -1167,6 +1170,15 @@ export class Game {
       return;
     }
     const target = this.findTarget(COMBAT.attackRange + 1.4);
+    if (!target && this.pvp && this.pvpTarget(COMBAT.attackRange + 1.4)) {
+      this.charge = 0; this.cd.special = COMBAT.specialCooldown;
+      this.attack = { kind: 'special', t: 0, dur: 0.55 };
+      if (this.grounded) { this.vy = 6; this.grounded = false; }
+      this.audio.special();
+      if (this.species === 'spikydino') { this.audio.roar(); toast('🦖 ROAAAR!', 'good'); }
+      this.pvpStrike(COMBAT.attackRange + 1.4, 25, true);
+      return;
+    }
     if (!target) {
       if (this.now - this.lastSpecialHint > 2) { this.lastSpecialHint = this.now; toast('Get close to an animal and face it, then press 3!'); }
       return;
@@ -1551,6 +1563,19 @@ export class Game {
       EMOTES.forEach((t, i) => grid.append(button(t, 'btn-small', () => { this.closeModal(); this.net.emote(i, this.rig, this.realTime); this.audio.click(); })));
       body.append(grid);
       body.append(el('p', { class: 'muted', text: 'Everyone playing near you will see it above your head.' }));
+      // play fights
+      const fight = el('div', { class: 'action-row', style: 'flex-wrap:wrap' });
+      if (this.pvp) fight.append(button(`🏳️ Stop the play fight with ${this.pvp.name}`, 'btn-small', () => { this.closeModal(); this.endPvp(`🏳️ You stopped the play fight.`, true); }));
+      else {
+        if (this.fightAsk && this.net.others.has(this.fightAsk.peer)) { const fa = this.fightAsk; fight.append(button(`⚔️ Yes! Play fight with ${fa.name}`, 'btn-green btn-small', () => { this.closeModal(); this.acceptFight(fa.peer, fa.name); })); }
+        for (const q of this.net.players()) fight.append(button(`⚔️ Play fight with ${q.name}`, 'btn-small', () => {
+          this.closeModal();
+          if (!this.net.fightTo(q.peer, 'ask')) { toast(`😕 ${q.name} isn't playing right now.`, 'bad', 2400); return; }
+          this.fightAsked = q.peer; this.audio.click();
+          toast(`⚔️ Asked ${q.name} for a play fight! Wait for them to say yes.`, 'good', 3200);
+        }));
+      }
+      if (fight.childElementCount) { body.append(el('h3', { text: '⚔️ Play fight' })); body.append(fight); body.append(el('p', { class: 'muted', text: 'Just for fun! Nobody loses real health or coins. Use 1, 2 and 3 to attack.' })); }
       box.append(body);
     }, true);
   }
@@ -2031,6 +2056,106 @@ export class Game {
   private needsTimer = 0;
   private giftCheckAt = 0;
   /** Send some of your coins to another player. */
+  // ---- Play fights with a brother or sister on another computer (just for fun: play hearts only)
+  pvp: { peer: string; name: string; hp: number; over: boolean; startedAt: number; endAt?: number } | null = null;
+  private fightAsk: { peer: string; name: string } | null = null;
+  private fightAsked = '';
+  private pvpBar: HTMLDivElement | null = null;
+  private onFightMsg(kind: 'ask' | 'yes' | 'no' | 'stop', from: string, peer: string) {
+    if (kind === 'ask') {
+      if (this.pvp) { this.net.fightTo(peer, 'no'); return; }
+      this.fightAsk = { peer, name: from }; this.audio.celebrate();
+      if (this.modal || this.captive) { toast(`⚔️ ${from} wants a play fight! Tap 👋 Say to answer.`, 'gold', 6000); return; }
+      this.openModal('players', (box) => {
+        box.append(this.head('⚔️ Play fight?', true));
+        const body = el('div', { class: 'modal-body' });
+        body.append(el('p', { text: `${from} wants a play fight with you! It's just for fun: you each get 100 play hearts ❤️, and nobody loses real health or coins. Use 1, 2 and 3 to attack.` }));
+        body.append(el('div', { class: 'action-row' },
+          button('⚔️ Let\'s fight!', 'btn-shop', () => { this.closeModal(); this.acceptFight(peer, from); }),
+          button('No thanks', 'btn-small', () => { this.closeModal(); this.fightAsk = null; this.net.fightTo(peer, 'no'); })));
+        box.append(body);
+      });
+    } else if (kind === 'yes') {
+      if (this.fightAsked === peer && !this.pvp) { this.fightAsked = ''; this.startPvp(peer, from); }
+    } else if (kind === 'no') {
+      if (this.fightAsked === peer) { this.fightAsked = ''; toast(`🙂 ${from} said "no thanks" to a play fight. Maybe later!`, '', 3200); }
+    } else if (this.pvp?.peer === peer && !this.pvp.over) this.endPvp(`🏳️ ${from} stopped the play fight.`);
+  }
+  private acceptFight(peer: string, name: string) {
+    this.fightAsk = null;
+    if (!this.net.fightTo(peer, 'yes')) { toast(`😕 ${name} isn't playing right now.`, 'bad', 2400); return; }
+    this.startPvp(peer, name);
+  }
+  private startPvp(peer: string, name: string) {
+    this.pvp = { peer, name, hp: 100, over: false, startedAt: this.realTime };
+    this.net.myFightHP = 100;
+    this.audio.celebrate();
+    toast(`⚔️ Play fight with ${name}! Get close, face them and press 1, 2 or 3!`, 'gold', 3600);
+  }
+  /** stop = we're the ones stopping it (tell the other computer) */
+  endPvp(msg: string, stop = false) {
+    if (!this.pvp) return;
+    if (stop) this.net.fightTo(this.pvp.peer, 'stop');
+    this.pvp = null; this.net.myFightHP = -1;
+    this.pvpBar?.remove(); this.pvpBar = null;
+    if (msg) toast(msg, '', 3200);
+  }
+  /** Where the other player is, if they're right in front of you and close enough to hit. */
+  private pvpTarget(range: number): THREE.Vector3 | null {
+    if (!this.pvp || this.pvp.over) return null;
+    const o = this.net.others.get(this.pvp.peer);
+    if (!o || !o.rig.root.visible) return null;
+    const p = o.rig.root.position;
+    const dx = p.x - this.pos.x, dz = p.z - this.pos.z, d = Math.hypot(dx, dz);
+    if (d - o.rig.radius - PHYSICS.playerRadius > range || Math.abs(p.y - this.pos.y) > 2) return null;
+    const cos = (Math.sin(this.yaw) * dx + Math.cos(this.yaw) * dz) / Math.max(d, 0.001);
+    if (d > 0.6 && cos < Math.cos(THREE.MathUtils.degToRad(COMBAT.frontAngleDeg))) return null;
+    return p.clone();
+  }
+  private pvpStrike(range: number, dmg: number, special = false): boolean {
+    const p = this.pvpTarget(range); if (!p || !this.pvp) return false;
+    this.yaw = Math.atan2(p.x - this.pos.x, p.z - this.pos.z);
+    this.net.playHit(this.pvp.peer, dmg);
+    this.audio.hit(); this.addCharge();
+    if (special) this.shockwave(p.clone());
+    this.effects.push(sparkleBurst(this.scene, p.clone().setY(p.y + 1), special ? 0xffc23a : 0xffffff, special ? 22 : 8));
+    return true;
+  }
+  private takePlayHit(peer: string, dmg: number) {
+    const f = this.pvp; if (!f || f.peer !== peer || f.over) return;
+    f.hp = Math.max(0, f.hp - dmg); this.net.myFightHP = f.hp;
+    this.hurtFlash = 0.25; this.audio.hurt();
+    const v = $('hurt-vignette'); v.classList.add('on'); setTimeout(() => v.classList.remove('on'), 160);
+    const o = this.net.others.get(peer);
+    if (o) { const away = new THREE.Vector3(this.pos.x - o.rig.root.position.x, 0, this.pos.z - o.rig.root.position.z); if (away.lengthSq() > 0.001) this.lunge = { dir: away.normalize().multiplyScalar(0.6), time: 0.15 }; }
+    if (f.hp <= 0) {
+      f.over = true;
+      toast(`😵 Bonk! ${f.name} won the play fight! Good fight! 🤝 (Tap 👋 Say for a rematch.)`, 'gold', 5000);
+      f.endAt = this.realTime + 4;
+    }
+  }
+  /** Every frame: the play-fight hearts bar, winning, and noticing if they left. */
+  private updatePvp() {
+    const f = this.pvp; if (!f) return;
+    if (f.endAt && this.realTime > f.endAt) { this.endPvp(''); return; }
+    const o = this.net.others.get(f.peer);
+    if (!o) { this.endPvp(`🚪 ${f.name} left, so the play fight is over.`); return; }
+    const them = o.fightHP;
+    if (them < 0 && f.over) { this.endPvp(''); return; }
+    if (them < 0 && this.realTime - f.startedAt > 5 && !f.over) { this.endPvp(`🏳️ ${f.name} stopped the play fight.`); return; }
+    if (them === 0 && f.hp > 0 && !f.over) {
+      f.over = true; this.audio.celebrate();
+      for (let i = 0; i < 3; i++) this.effects.push(sparkleBurst(this.scene, this.pos.clone().setY(this.pos.y + 1.5 + i * 0.4), [0xffd34a, 0xff7ad8, 0x7ad8ff][i], 26));
+      toast(`🏆 You won the play fight against ${f.name}! Good fight! 🤝`, 'gold', 5000);
+      f.endAt = this.realTime + 4;
+    }
+    if (!this.pvpBar) {
+      this.pvpBar = el('div', { style: 'position:fixed;bottom:150px;left:50%;transform:translateX(-50%);z-index:30;background:rgba(40,20,60,0.85);color:#fff;border-radius:14px;padding:6px 14px;font-weight:800;font-size:15px;pointer-events:none;white-space:nowrap' }) as HTMLDivElement;
+      document.body.append(this.pvpBar);
+    }
+    const hearts = (n: number) => `${'❤️'.repeat(Math.ceil(Math.max(0, n) / 20))}${'🤍'.repeat(5 - Math.ceil(Math.max(0, n) / 20))}`;
+    this.pvpBar.textContent = `⚔️ You ${hearts(f.hp)} ${f.hp}   vs   ${f.name} ${hearts(Math.max(0, them))} ${Math.max(0, them)}`;
+  }
   private askedAt = -100;
   /** A brother or sister on another computer asked for your skins: say yes (send them all) or no. */
   private askedForSkins(from: string, peer: string) {
@@ -4284,6 +4409,7 @@ export class Game {
     this.playroom.update(dt, this.realTime, this.inPlayroom, this.pos);
     this.aquarium.update(dt, this.realTime, this.inAquarium, this.inTank ? this.pos : null);
     this.updateLostPets(dt);
+    this.updatePvp();
     if (this.started) this.net.update(dt, this.realTime, { name: activeProfile().name, girl: !!this.save.girl, species: this.species, skin: this.save.equippedSkins[this.species] ?? '', x: this.pos.x, y: this.pos.y, z: this.pos.z, yaw: this.yaw, speed: this.respawning ? 0 : this.speedNow, swim: this.swimming, region: this.regionKey(), invisible: this.invisible, family: this.familyForNet(), homeX: this.homeCenter().x, homeZ: this.homeCenter().z }, this.rig);
     this.updateFetch(dt);
     this.updatePetGame(dt);
