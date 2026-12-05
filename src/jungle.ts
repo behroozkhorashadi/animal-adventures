@@ -21,7 +21,7 @@ function tint(g: THREE.BufferGeometry, c: number) {
 function clean(g: THREE.BufferGeometry) { const n = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(n.attributes)) if (!['position', 'normal', 'color'].includes(k)) n.deleteAttribute(k); return n; }
 function merged(parts: THREE.BufferGeometry[]) { return mergeGeometries(parts.map(clean))!; }
 
-function palmGeometry() {
+export function palmGeometry() {
   const parts: THREE.BufferGeometry[] = [];
   // a gently curving trunk
   let x = 0, y = 0;

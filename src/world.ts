@@ -5,6 +5,7 @@ import { WORLD, ZoneId, VILLAGE, VALLEY } from './config';
 import { buildVillage, villageKeepClear, windmillSails } from './village';
 import { buildValley } from './valley';
 import { buildPlaces } from './places';
+import { buildLands } from './lands';
 import { nearSecret } from './secretspots';
 import { Antarctica } from './antarctica';
 import { Jungle } from './jungle';
@@ -98,6 +99,7 @@ export class World {
     this.nightLights.push(...buildVillage(scene, this.collision));
     this.nightLights.push(...buildValley(scene, this.collision));
     this.nightLights.push(...buildPlaces(scene, this.collision));
+    this.nightLights.push(...buildLands(scene, this.collision));
     this.buildVillagePlants();
     scene.add(this.homeAnchor);
     this.homeAnchor.position.set(WORLD.home.x, terrainHeight(WORLD.home.x, WORLD.home.z), WORLD.home.z);
@@ -769,6 +771,7 @@ export class World {
       const g = new THREE.Group(); g.position.set(l.signX, y, l.signZ);
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2, 6), postMat); post.position.y = 1; post.castShadow = true; g.add(post);
       const lines = [l.name];
+      if (l.sub) lines.push(l.sub);
       if (l.name === 'Canyon Pit' || l.name === 'Sinking Bog') lines.push('Careful! Don\'t fall in');
       if (l.name === 'Pride Rock') lines.push('Lion territory');
       if (l.name === 'Iceberg Hop') lines.push('Careful! Icy water');

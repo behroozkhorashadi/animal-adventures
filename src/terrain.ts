@@ -1,5 +1,5 @@
 // Terrain height function, zone lookup and simple collision world.
-import { WORLD, ZoneId, ANTARCTICA, VILLAGE, VALLEY, JUNGLE, JUNGLE_FEATURES } from './config';
+import { WORLD, ZoneId, ANTARCTICA, VILLAGE, VALLEY, JUNGLE, JUNGLE_FEATURES, DESERT, BAMBOO, PASS_HALF, HALFWAY } from './config';
 
 // ---- deterministic value noise -------------------------------------------------
 function hash(x: number, z: number): number {
@@ -132,8 +132,25 @@ function baseHeight(x: number, z: number): number {
     h = h * (1 - w) + valleyH(x, z) * w;
     h += 6.5 * Math.exp(-(((z - VALLEY.ridgeZ) / 6.5) ** 2));
   }
+  // over the far hills: a pass over a hill, then the Sunny Desert (east) or the Bamboo Garden (west)
+  const far = Math.abs(x) > WORLD.maxX - 14 && !inCol;
+  if (far) {
+    const east = x > 0, L = east ? DESERT : BAMBOO, rx = east ? WORLD.maxX + 4 : WORLD.minX - 4;
+    const w = east ? smoothstep(WORLD.maxX - 6, WORLD.maxX + 10, x) : smoothstep(WORLD.minX + 6, WORLD.minX - 10, x);
+    h = h * (1 - w) + (east ? desertH(x, z) : bambooH(x, z)) * w;
+    const inPass = 1 - smoothstep(PASS_HALF - 2, PASS_HALF + 6, Math.abs(z - L.passZ));
+    h += 5.5 * Math.exp(-(((x - rx) / 6) ** 2)) * inPass; // the hill you walk over
+  }
   let bx = Math.min(x - WORLD.minX, WORLD.maxX - x);
-  const bz = Math.min(z - (inCol ? VALLEY.minZ : WORLD.minZ), (inCol ? VILLAGE.maxZ : WORLD.maxZ) - z);
+  if (far) {
+    const east = x > 0, L = east ? DESERT : BAMBOO;
+    const open = (1 - smoothstep(PASS_HALF - 1, PASS_HALF + 5, Math.abs(z - L.passZ))) * 20; // the gap in the hills
+    const sb = (east ? WORLD.maxX - x : x - WORLD.minX) + open; // the near side (savanna or swamp)
+    const lb = Math.min((east ? x - L.minX : L.maxX - x) + open, east ? L.maxX - x : x - L.minX, z - L.minZ, L.maxZ - z); // the far land's own edges
+    bx = Math.max(sb, lb);
+  }
+  const bz = (far && Math.abs(x) > WORLD.maxX) ? 99 : Math.min(z - (inCol ? VALLEY.minZ : WORLD.minZ), inCol ? 99 : WORLD.maxZ - z);
+  if (inCol && z > VILLAGE.maxZ - 4) h -= smoothstep(VILLAGE.maxZ - 2, VILLAGE.maxZ + 9, z) * 9; // the village's north shore drops into the sea
   if (inCol && z > 70) bx = Math.min(bx, E2 - Math.abs(x) + 2 + (1 - smoothstep(70, 82, z)) * 20); // hills along the village sides
   if (inCol && z < -152) bx = Math.min(bx, E2 - Math.abs(x) + 2 + (1 - smoothstep(-152, -164, z)) * 20); // and along the valley sides
   const b = Math.min(bx, bz);
@@ -152,6 +169,56 @@ function valleyH(x: number, z: number): number {
     const d = Math.hypot(x - s.x, z - s.z);
     if (d < s.r) { const w = 1 - smoothstep(s.r * 0.6, s.r, d); h = h * (1 - w) + 0.7 * w; }
   }
+  return h;
+}
+
+// ---- the Sunny Desert: rolling sand dunes, an oasis, a mesa ----------------------
+export const DESERT_SPOTS = {
+  oasis: { x: 300, z: 0, r: 13 },
+  mesa: { x: 318, z: 45, r: 11, h: 7.5 },
+  arch: { x: 280, z: -30 },
+  pyramids: { x: 330, z: -28 },
+  dune: { x: 270, z: 50 },
+};
+function desertH(x: number, z: number): number {
+  let h = 0.8 + Math.sin(x * 0.11 + Math.sin(z * 0.05) * 2) * 0.9 + (fbm(x * 0.03 + 5, z * 0.03 + 77) - 0.5) * 2.4;
+  const S = DESERT_SPOTS;
+  // a big dune to climb and slide down
+  const dd = Math.hypot((x - S.dune.x) * 0.8, z - S.dune.z);
+  h += 6 * Math.exp(-((dd / 9) ** 2));
+  // flat sand around the entry and the places
+  for (const f of [{ x: 256, z: 9, r: 10 }, { x: S.arch.x, z: S.arch.z, r: 10 }, { x: S.pyramids.x, z: S.pyramids.z, r: 14 }]) {
+    const d = Math.hypot(x - f.x, z - f.z);
+    if (d < f.r) { const w = 1 - smoothstep(f.r * 0.5, f.r, d); h = h * (1 - w) + 0.8 * w; }
+  }
+  // the oasis pond
+  const dl = Math.hypot(x - S.oasis.x, z - S.oasis.z);
+  if (dl < S.oasis.r + 6) { const w = 1 - smoothstep(S.oasis.r - 4, S.oasis.r + 6, dl); h = h * (1 - w) + (dl < S.oasis.r - 3 ? -1.4 : 0.5) * w; }
+  // the mesa: a tall flat-topped rock (climb the steps!)
+  const dm = Math.hypot(x - S.mesa.x, z - S.mesa.z);
+  if (dm < S.mesa.r + 1.5) { const w = 1 - smoothstep(S.mesa.r - 0.5, S.mesa.r + 1.5, dm); h = h * (1 - w) + S.mesa.h * w; }
+  return h;
+}
+
+// ---- the Bamboo Garden: soft green hills, a koi pond, cherry trees -----------------
+export const BAMBOO_SPOTS = {
+  pond: { x: -295, z: -15, r: 12 },
+  teahouse: { x: -320, z: 30, r: 9 },
+  pandas: { x: -275, z: 28, r: 10 },
+  hill: { x: -322, z: -48, r: 12, h: 6 },
+};
+function bambooH(x: number, z: number): number {
+  let h = Math.max(0.4, 1.0 + (fbm(x * 0.035 - 60, z * 0.035 + 15) - 0.5) * 3.2);
+  const S = BAMBOO_SPOTS;
+  for (const f of [{ x: -256, z: -9, r: 10 }, S.teahouse, S.pandas]) {
+    const d = Math.hypot(x - f.x, z - f.z);
+    if (d < f.r) { const w = 1 - smoothstep(f.r * 0.5, f.r, d); h = h * (1 - w) + 1.0 * w; }
+  }
+  const dl = Math.hypot(x - S.pond.x, z - S.pond.z);
+  if (dl < S.pond.r + 5) { const w = 1 - smoothstep(S.pond.r - 3, S.pond.r + 5, dl); h = h * (1 - w) + (dl < S.pond.r - 2 ? -1.3 : 0.6) * w; }
+  // a round lookout hill with a little shrine on top
+  const dh = Math.hypot(x - S.hill.x, z - S.hill.z);
+  if (dh < S.hill.r) { const w = 1 - smoothstep(3, S.hill.r, dh); h = h * (1 - w) + S.hill.h * w; }
   return h;
 }
 
@@ -216,6 +283,11 @@ function jungleH(x: number, z: number): number {
 export function terrainHeight(x: number, z: number): number {
   if (z < -300) return 0; // inside your house (a flat floor)
   let h = z > 500 ? jungleH(x, z) : z > 200 ? antarcticaH(x, z) : baseHeight(x, z);
+  if (z > 140 && z < 800) {
+    // the halfway island on the Long Sea Bridge (a rounded square of sand)
+    const I = HALFWAY, q = Math.max(Math.abs(x - I.x), Math.abs(z - I.z)) * 0.7 + Math.hypot(x - I.x, z - I.z) * 0.3;
+    if (q < I.r + 8) { const w = 1 - smoothstep(I.r - 1, I.r + 5, q); h = Math.max(h, h * (1 - w) + 0.8 * w); }
+  }
   for (const p of PITS) {
     const d = Math.hypot(x - p.x, z - p.z);
     if (d < p.r + 1) h = h * smoothstep(p.r - 2.2, p.r + 0.5, d) + -30 * (1 - smoothstep(p.r - 2.2, p.r + 0.5, d));
@@ -239,7 +311,7 @@ export function inPit(x: number, z: number, margin = 0): boolean {
 
 /** Muddy/shallow swamp water (slows most animals). */
 export function isMud(x: number, z: number): boolean {
-  return zoneAt(x, z) === 'swamp' && terrainHeight(x, z) < WATER_LEVEL - 0.05;
+  return x > WORLD.minX && zoneAt(x, z) === 'swamp' && terrainHeight(x, z) < WATER_LEVEL - 0.05;
 }
 
 // ---- colliders -------------------------------------------------------------------

@@ -1,7 +1,7 @@
 // Hand-placed world layout: landmarks, platforms, food and opponent spawns.
 import { OppSpecies, Tier, ZoneId } from './config';
 import { terrainHeight, PITS } from './terrain';
-import { JUNGLE_FEATURES } from './config';
+import { JUNGLE_FEATURES, DESERT, BAMBOO, BRIDGES, HALFWAY } from './config';
 
 export type FoodType =
   | 'berries' | 'carrot' | 'apple' | 'seeds' | 'mushroom' | 'melon' | 'fig' | 'cranberries'
@@ -243,7 +243,7 @@ export const PLATFORMS: Platform[] = [
 
 export const BOARDWALK = { minX: -132.5, maxX: -91, minZ: -35.3, maxZ: -32.7, top: 0.6 };
 
-export interface Landmark { name: string; x: number; z: number; signX: number; signZ: number; zone: ZoneId }
+export interface Landmark { name: string; sub?: string; x: number; z: number; signX: number; signZ: number; zone: ZoneId }
 export const LANDMARKS: Landmark[] = [
   { name: 'Home Clearing', x: 0, z: 0, signX: 6, signZ: -4, zone: 'forest' },
   { name: 'Giant Old Oak', x: -28, z: 8, signX: -23, signZ: 11, zone: 'forest' },
@@ -276,6 +276,12 @@ export const LANDMARKS: Landmark[] = [
   { name: 'Iceberg Hop', x: -40, z: 292, signX: -26, signZ: 283, zone: 'antarctica' },
   { name: 'Penguin Colony', x: -30, z: 340, signX: -19, signZ: 332, zone: 'antarctica' },
   { name: 'Ice Arch', x: 20, z: 340, signX: 13, signZ: 332, zone: 'antarctica' },
+  { name: 'Sunny Desert', sub: 'Over the hill →', x: 280, z: 9, signX: 222, signZ: 18, zone: 'savanna' },
+  { name: 'Bamboo Garden', sub: '← Over the hill', x: -280, z: -9, signX: -222, signZ: -18, zone: 'swamp' },
+  { name: 'Frosty Bridge', sub: 'Walk to Antarctica!', x: 12, z: 200, signX: 18, signZ: 146, zone: 'village' },
+  { name: 'Frosty Bridge', sub: 'Walk to the Village!', x: 12, z: 200, signX: 18, signZ: 268, zone: 'antarctica' },
+  { name: 'Long Sea Bridge', sub: 'Walk to Jungle Island!', x: 0, z: 490, signX: 6, signZ: 374, zone: 'antarctica' },
+  { name: 'Long Sea Bridge', sub: 'Walk to Antarctica!', x: 0, z: 490, signX: 6, signZ: 616, zone: 'jungle' },
 ];
 
 export const SPECIAL_TREES = {
@@ -381,6 +387,10 @@ export const PLACES = {
 };
 export function nearPlace(x: number, z: number, extra = 0) {
   for (const p of Object.values(PLACES)) if (Math.hypot(x - p.x, z - p.z) < p.r + extra) return true;
+  // keep the hill passes, the bridges and Halfway Island clear too
+  if (Math.abs(x) > 205 && Math.abs(z - (x > 0 ? DESERT.passZ : BAMBOO.passZ)) < 10 + extra) return true;
+  for (const b of BRIDGES) if (Math.abs(x - b.x) < 6 + extra && z > b.z0 - 10 - extra && z < b.z1 + 10 + extra) return true;
+  if (Math.hypot(x - HALFWAY.x, z - HALFWAY.z) < HALFWAY.r + 4 + extra) return true;
   return false;
 }
 

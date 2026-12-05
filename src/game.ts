@@ -8,13 +8,14 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   PLAYER_ANIMALS, SPECIES_ORDER, Species, ZoneId, COMBAT, REWARDS, TIMERS, PHYSICS, ZONE_GATES, HOMES,
-  SKINS, skinById, WORLD, regionBounds, OppSpecies, JUNGLE_FEATURES, GAME_MODE, MODE2, FOOD_HEAL, BAG_LIMIT, HUMAN_AI, VILLAGE, DAY_LENGTH, DINOS, DISH_HEAL, COOK_SECONDS,
+  SKINS, skinById, WORLD, regionBounds, DESERT, BAMBOO, HALFWAY, onBridge, OppSpecies, JUNGLE_FEATURES, GAME_MODE, MODE2, FOOD_HEAL, BAG_LIMIT, HUMAN_AI, VILLAGE, DAY_LENGTH, DINOS, DISH_HEAL, COOK_SECONDS,
 } from './config';
 import { SaveData, loadSave, newSave, writeSave, clearSave, getProfiles, setProfiles, activeProfile, sendCoins, takeGifts } from './save';
 import { World } from './world';
 import { terrainHeight, zoneAt, isMud, inPit, FISH_LAGOON, MOUNTAIN } from './terrain';
 import { TREASURES, buildTreasureMeshes } from './valley';
 import { updateIgloo } from './places';
+import { updateLands, PANDAS } from './lands';
 import { FunWorlds, FUN_WORLDS, funWorldCenter } from './worlds';
 import { FOOD_SPAWNS, OPP_SPAWNS, FOOD_NAMES, TUTORIAL_RING, MAP_SPOTS, FoodType, HUMAN_SPAWNS, DISHES, RECIPES, cookResult, BARN, HUMAN_HOMES, HumanHome, FRIEND_SPOTS, NEIGHBOR } from './layout';
 import { AnimalRig, buildPlayerAnimal, animateRig, setRigGlow, disposeRig, buildOpponent } from './animals';
@@ -4616,6 +4617,10 @@ export class Game {
           .sort((a, b) => Math.hypot(a.pos.x - this.pos.x, a.pos.z - this.pos.z) - Math.hypot(b.pos.x - this.pos.x, b.pos.z - this.pos.z));
         if (wild.length) { const o = wild[0]; act = { label: `🫳 Catch the ${o.spawn.name} as a pet`, fn: () => this.catchWild(o) }; }
       }
+      if (!act && this.pos.x < WORLD.minX) {
+        const pd = PANDAS.find((q) => Math.hypot(q.x - this.pos.x, q.z - this.pos.z) < 3);
+        if (pd) act = { label: '🐼 Pet the panda', fn: () => this.petPanda(pd) };
+      }
       if (!act && !this.indoors) {
         const fam = this.family.filter((f) => f.following && Math.hypot(this.pos.x - f.x, this.pos.z - f.z) < 1.8);
         if (fam.length) act = { label: `💬 Talk to ${fam[0].name}`, fn: () => this.openFamilyChat(fam[0].name) };
@@ -4626,6 +4631,15 @@ export class Game {
     b.hidden = !act || !!this.modal;
     if (act) { const html = `${act.label} <kbd>${/Talk/.test(act.label) ? 'F' : 'A'}</kbd>`; if (b.innerHTML !== html) b.innerHTML = html; }
     void dt;
+  }
+  /** The pandas in the Bamboo Garden love a gentle pat. */
+  private petPanda(pd: typeof PANDAS[number]) {
+    if (pd.hop > 0) return;
+    pd.hop = 1; this.audio.click();
+    this.effects.push(sparkleBurst(this.scene, new THREE.Vector3(pd.x, terrainHeight(pd.x, pd.z) + 2.4, pd.z), 0xffb8d8, 14));
+    const lines = ['🐼 The panda does a happy little spin!', '🐼 Munch munch! The panda shares a bamboo snack with you.', '🐼 The panda gives you a big fluffy hug!', '🐼 The panda rolls over to show its tummy. So cute!'];
+    toast(lines[Math.floor(Math.random() * lines.length)], 'good', 2600);
+    if (this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + 10);
   }
   sit(seat: Seat) {
     if (this.respawning) return;
@@ -5055,7 +5069,16 @@ export class Game {
     }
   }
 
+  private land = '';
   private updateZone() {
+    const land = this.pos.z > -300 && this.pos.z < 200 ? (this.pos.x > DESERT.minX ? 'desert' : this.pos.x < BAMBOO.maxX ? 'bamboo' : '') : (onBridge(this.pos.x, this.pos.z)?.name ?? (Math.hypot(this.pos.x - HALFWAY.x, this.pos.z - HALFWAY.z) < HALFWAY.r ? 'island' : ''));
+    if (land !== this.land) {
+      const was = this.land; this.land = land;
+      if (land === 'desert') banner('Sunny Desert', 'Sand dunes, camels and a giant sandcastle!');
+      else if (land === 'bamboo') banner('Bamboo Garden', 'Pandas, koi fish and cherry blossoms');
+      else if (land === 'island') banner('Halfway Island', 'Halfway to Jungle Island! Have a rest.');
+      else if (land && !/Bridge/.test(was)) banner(land, land === 'Frosty Bridge' ? 'Walk across the sea to Antarctica!' : 'A long walk over the sea: Antarctica ↔ Jungle Island');
+    }
     const z = zoneAt(this.pos.x, this.pos.z);
     if (z !== this.zone) {
       this.zone = z;
@@ -5331,6 +5354,7 @@ export class Game {
   private updateTreasures(dt: number) {
     if (!this.treasureMeshes) this.treasureMeshes = buildTreasureMeshes(this.scene);
     updateIgloo(this.pos.x, this.pos.z);
+    updateLands(this.realTime, dt);
     const found = this.save.treasures ?? [];
     for (const [id, g] of this.treasureMeshes) {
       g.visible = !found.includes(id);
@@ -5893,17 +5917,20 @@ export class Game {
       const fighting = this.opps.some((o) => o.engaged) || !!this.captive;
       body.append(el('p', { class: 'preview-msg ' + (fighting ? 'bad' : 'good'), text: this.captive ? "🎀 You're a pet! Escape from the house first!" : fighting ? '⚔️ Finish your battle (or run away) before you travel!' : 'Where do you want to go?' }));
       const here = zoneAt(this.pos.x, this.pos.z);
-      const places: { id: ZoneId | 'home'; name: string; art: ZoneId; icon: string; desc: string; open: boolean; lock?: string }[] = [
+      const places: { id: ZoneId | 'home' | 'desert' | 'bamboo'; name: string; art: ZoneId; icon: string; desc: string; open: boolean; lock?: string }[] = [
         { id: 'home', name: 'Home Clearing', art: 'forest', icon: '🏠', desc: 'Your home in the forest.', open: true },
         { id: 'savanna', name: 'The Savanna', art: 'savanna', icon: '🦁', desc: 'Golden grass and lions.', open: this.save.unlockedZones.includes('savanna'), lock: this.gateProgress('savanna') },
         { id: 'swamp', name: 'The Swamp', art: 'swamp', icon: '🐊', desc: 'Misty water and crocodiles.', open: this.save.unlockedZones.includes('swamp'), lock: this.gateProgress('swamp') },
         { id: 'village', name: 'Human Village', art: 'village', icon: '🏡', desc: 'Over the big hill. Sneak in and steal snacks, but don\'t get caught!', open: true },
-        { id: 'antarctica', name: 'Antarctica', art: 'antarctica', icon: '🐧', desc: 'Ice, penguins and seals. Only reachable by travel!', open: true },
-        { id: 'jungle', name: 'Jungle Island', art: 'jungle', icon: '🏝️', desc: 'A sunny beach, monkeys, a waterfall and treetop walkways!', open: true },
+        { id: 'antarctica', name: 'Antarctica', art: 'antarctica', icon: '🐧', desc: 'Ice, penguins and seals. Or walk there over the Frosty Bridge from the village!', open: true },
+        { id: 'jungle', name: 'Jungle Island', art: 'jungle', icon: '🏝️', desc: 'A sunny beach, monkeys and a waterfall. Or walk there on the Long Sea Bridge from Antarctica!', open: true },
+        { id: 'desert', name: 'Sunny Desert', art: 'savanna', icon: '🏜️', desc: 'Over the hill past the Savanna: an oasis, camels, a giant sandcastle and a tall mesa!', open: this.save.unlockedZones.includes('savanna'), lock: 'Open the Savanna gate first' },
+        { id: 'bamboo', name: 'Bamboo Garden', art: 'swamp', icon: '🎋', desc: 'Over the hill past the Swamp: pandas, a koi pond with a red bridge, and cherry trees!', open: this.save.unlockedZones.includes('swamp'), lock: 'Open the Swamp gate first' },
       ];
       const cards = el('div', { class: 'cards' });
       for (const pl of places) {
-        const isHere = pl.id === 'home' ? this.atHome : pl.id === here && pl.id !== 'forest';
+        const land = this.pos.x > WORLD.maxX ? 'desert' : this.pos.x < WORLD.minX ? 'bamboo' : '';
+        const isHere = pl.id === 'home' ? this.atHome : land ? pl.id === land : pl.id === here && pl.id !== 'forest';
         const card = el('div', { class: 'card' + (isHere ? ' selected' : '') + (pl.open ? '' : ' locked') },
           el('div', { class: 'place-art ' + pl.art, text: pl.icon }),
           el('div', { class: 'name', text: pl.name }),
@@ -5946,7 +5973,7 @@ export class Game {
     });
   }
 
-  travelTo(id: ZoneId | 'home') {
+  travelTo(id: ZoneId | 'home' | 'desert' | 'bamboo') {
     if (this.captive) return;
     this.seat = null;
     if (this.opps.some((o) => o.engaged)) return;
@@ -5959,6 +5986,8 @@ export class Game {
       village: { x: 0, z: 78, yaw: 0, text: '🏡 Sneaking over the hill…' },
       jungle: { x: JUNGLE_FEATURES.entry.x, z: JUNGLE_FEATURES.entry.z, yaw: 0, text: '🏝️ Sailing to Jungle Island…' },
       forest: { x: WORLD.spawn.x, z: WORLD.spawn.z, yaw: 0, text: '🏠 Going home…' },
+      desert: { x: DESERT.minX + 9, z: DESERT.passZ, yaw: Math.PI / 2, text: '🏜️ Off to the Sunny Desert!' },
+      bamboo: { x: BAMBOO.maxX - 9, z: BAMBOO.passZ, yaw: -Math.PI / 2, text: '🎋 Off to the Bamboo Garden!' },
     };
     const s = spots[id];
     this.respawning = true; // freezes controls during the trip

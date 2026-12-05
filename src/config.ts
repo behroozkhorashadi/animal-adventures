@@ -423,12 +423,35 @@ export const VALLEY = { minX: -63, maxX: 63, minZ: -255, maxZ: -150, ridgeZ: -14
 export const VILLAGE = { minX: -63, maxX: 63, minZ: 72, maxZ: 160, ridgeZ: 69 };
 
 /** The 10 Fun Worlds (see worlds.ts): far away in a row, each its own little world. */
+/** Lands over the far hills: the Sunny Desert past the Savanna, the Bamboo Garden past the Swamp. You walk over a hill pass to get there. */
+export const DESERT = { minX: 247, maxX: 350, minZ: -52, maxZ: 70, passZ: 9 };
+export const BAMBOO = { minX: -350, maxX: -247, minZ: -70, maxZ: 52, passZ: -9 };
+export const PASS_HALF = 7;
+/** Bridges you can walk along: the Frosty Bridge (village to Antarctica) and the Long Sea Bridge (Antarctica to Jungle Island). */
+export const BRIDGES = [
+  { name: 'Frosty Bridge', x: 12, z0: 150, z1: 263, h: 1.1 },
+  { name: 'Long Sea Bridge', x: 0, z0: 378, z1: 610, h: 1.1 },
+];
+export const BRIDGE_HALF = 2.2;
+/** A little island halfway along the Long Sea Bridge, with a lighthouse. */
+export const HALFWAY = { x: 0, z: 494, r: 12 };
+
 export const FUN_WORLD = { z: -2600, x0: -1350, step: 300, half: 40 };
 
 /** Walkable bounds for whichever region a point is in. */
 export function regionBounds(x: number, z: number) {
-  if (z > 500) return JUNGLE;
-  if (z > 200) return ANTARCTICA;
+  if (z > 140 && z < 800) {
+    const I = HALFWAY;
+    if (Math.abs(x - I.x) < I.r && Math.abs(z - I.z) < I.r) { // the little island halfway
+      const lane = Math.abs(x - I.x) <= BRIDGE_HALF + 0.01;
+      return { minX: I.x - I.r + 1, maxX: I.x + I.r - 1, minZ: lane ? 0 : I.z - I.r + 1, maxZ: lane ? 1000 : I.z + I.r - 1 };
+    }
+    const b = onBridge(x, z);
+    if (b) return { minX: b.x - BRIDGE_HALF - 3, maxX: b.x + BRIDGE_HALF + 3, minZ: b.z0 - 60, maxZ: b.z1 + 60 };
+  }
+  if ((z > ANTARCTICA.maxZ + 5 && z < JUNGLE.minZ - 5) || (z > 200 && z < ANTARCTICA.minZ - 5)) return { minX: -75, maxX: 75, minZ: z > 400 ? 430 : 245, maxZ: z > 400 ? 560 : 265 }; // the open sea (only swimmers get here)
+  if (z > 500) return bridgeEnds(JUNGLE, x);
+  if (z > 200) return bridgeEnds(ANTARCTICA, x);
   if (z < -2200) { const cx = FUN_WORLD.x0 + Math.max(0, Math.min(9, Math.round((x - FUN_WORLD.x0) / FUN_WORLD.step))) * FUN_WORLD.step; return { minX: cx - FUN_WORLD.half, maxX: cx + FUN_WORLD.half, minZ: FUN_WORLD.z - FUN_WORLD.half, maxZ: FUN_WORLD.z + FUN_WORLD.half }; } // a Fun World
   if (z < -1700) return { minX: -47.5, maxX: 47.5, minZ: -1947.5, maxZ: -1852.5 }; // the Aquarium (it's huge!)
   if (z < -1400) return { minX: -31.5, maxX: 31.5, minZ: -1631.5, maxZ: -1568.5 }; // the Big Play Room
@@ -437,8 +460,24 @@ export function regionBounds(x: number, z: number) {
   if (z < -300 && x > 250) return { minX: 250, maxX: 700, minZ: -440, maxZ: -360 }; // inside a human house
   if (z < -300) return x > 100 ? { minX: 170, maxX: 230, minZ: -440, maxZ: -360 } /* inside the barn */ : { minX: -30, maxX: 30, minZ: -440, maxZ: -360 }; // inside your house
   // the forest column (between the zone walls) continues north over the hill into the village
-  if (Math.abs(x) < WORLD.zoneEdge) return { minX: WORLD.minX, maxX: WORLD.maxX, minZ: VALLEY.minZ, maxZ: VILLAGE.maxZ };
-  return WORLD;
+  if (Math.abs(x) < WORLD.zoneEdge) return bridgeEnds({ minX: WORLD.minX, maxX: WORLD.maxX, minZ: VALLEY.minZ, maxZ: VILLAGE.maxZ }, x);
+  // over the far hills: the Sunny Desert (east) and the Bamboo Garden (west)
+  const passE = Math.abs(z - DESERT.passZ) < PASS_HALF, passW = Math.abs(z - BAMBOO.passZ) < PASS_HALF;
+  if (x > DESERT.minX) return { ...DESERT, minX: passE ? WORLD.minX : DESERT.minX - 3 };
+  if (x < BAMBOO.maxX) return { ...BAMBOO, maxX: passW ? WORLD.maxX : BAMBOO.maxX + 3 };
+  if (x > WORLD.maxX - 3 && passE) return { minX: WORLD.minX, maxX: DESERT.maxX, minZ: DESERT.passZ - PASS_HALF - 3, maxZ: DESERT.passZ + PASS_HALF + 3 }; // the hill pass
+  if (x < WORLD.minX + 3 && passW) return { minX: BAMBOO.minX, maxX: WORLD.maxX, minZ: BAMBOO.passZ - PASS_HALF - 3, maxZ: BAMBOO.passZ + PASS_HALF + 3 };
+  return { ...WORLD, maxX: passE ? DESERT.maxX : WORLD.maxX, minX: passW ? BAMBOO.minX : WORLD.minX };
+}
+
+/** Is (x,z) on one of the long bridges? */
+export function onBridge(x: number, z: number) {
+  return BRIDGES.find((b) => Math.abs(x - b.x) <= BRIDGE_HALF + 0.01 && z > b.z0 && z < b.z1);
+}
+/** Lets you keep walking off the end of a region onto a bridge. */
+function bridgeEnds(r: { minX: number; maxX: number; minZ: number; maxZ: number }, x: number) {
+  for (const b of BRIDGES) if (Math.abs(x - b.x) <= BRIDGE_HALF + 0.01) r = { ...r, minZ: Math.min(r.minZ, b.z0 - 60), maxZ: Math.max(r.maxZ, b.z1 + 60) };
+  return r;
 }
 
 // Humans in the village try to catch you with nets (no fighting humans).
