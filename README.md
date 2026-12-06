@@ -59,6 +59,15 @@ This writes the whole game as one self-contained file, `dist-single/index.html`,
 | Shop button | Open the shop |
 | 🧭 Travel button | Jump straight to Home, the Savanna, the Swamp (once open) or Antarctica |
 
+### 🎮 Playing with a game controller
+You can play with a video game controller (Xbox, PlayStation, Switch Pro and most USB or Bluetooth controllers). Plug it in or connect it, then press any button: a message says "Controller connected!".
+- **Left stick** (or D-pad): walk. **Right stick**: turn the camera (press it in to put the camera behind you).
+- **A** (✕): jump (hold to dive when swimming) · **X** (□): use / open / talk · **B** (○): scratch · **Y** (△): bite
+- **LB** (L1): special move · **RB** (R1): jump attack · **LT** (L2): eat · **RT** (R2): swim up
+- **View / Share**: bag · **Menu / Options**: pause · **press the left stick**: pet
+- **In menus** (and the start screen): move between buttons with the stick or D-pad (the one you're on has a yellow ring), press **A** to pick it and **B** to go back.
+When a controller is connected, the action button shows **🎮 X** instead of A. The full list is also in **Menu → Controls**.
+
 ## How the game works
 
 1. Choose a free starter: the chicken floats down slowly, the penguin moves faster through swamp water and mud, and the bunny jumps higher.

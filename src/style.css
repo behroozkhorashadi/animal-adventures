@@ -407,3 +407,6 @@ body.climbing .climb-btns { flex-direction: column; align-items: stretch; }
 .journal-row { display: flex; gap: 12px; align-items: center; padding: 8px 12px; border-radius: 14px; background: rgba(0,0,0,0.05); }
 .journal-row.got { background: rgba(255, 211, 74, 0.25); }
 .journal-icon { font-size: 1.8rem; width: 2.2rem; text-align: center; }
+
+/* game controller: the button you're on in a menu */
+.pad-focus { outline: 4px solid #ffd23a !important; outline-offset: 3px; box-shadow: 0 0 0 7px rgba(255, 210, 58, 0.35) !important; }

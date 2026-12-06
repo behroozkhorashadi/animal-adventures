@@ -48,6 +48,13 @@ export class OrbitCam {
     }, { passive: false });
   }
 
+  /** Turn the camera (a controller's right stick). */
+  orbit(dYaw: number, dPitch: number) {
+    this.resetAnim = null;
+    this.yaw += dYaw;
+    this.pitch = THREE.MathUtils.clamp(this.pitch + dPitch, this.minPitch, this.maxPitch);
+    this.lastDragAt = performance.now() / 1000;
+  }
   setBaseDistance(d: number) { this.baseDist = d; this.dist = d; }
 
   /** Smoothly return behind and slightly above the animal. */

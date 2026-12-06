@@ -16,6 +16,7 @@ import { terrainHeight, zoneAt, isMud, inPit, FISH_LAGOON, MOUNTAIN } from './te
 import { TREASURES, buildTreasureMeshes } from './valley';
 import { updateIgloo } from './places';
 import { updateLands, PANDAS } from './lands';
+import { GamePad } from './gamepad';
 import { FunWorlds, FUN_WORLDS, funWorldCenter } from './worlds';
 import { FOOD_SPAWNS, OPP_SPAWNS, FOOD_NAMES, TUTORIAL_RING, MAP_SPOTS, FoodType, HUMAN_SPAWNS, DISHES, RECIPES, cookResult, BARN, HUMAN_HOMES, HumanHome, FRIEND_SPOTS, NEIGHBOR } from './layout';
 import { AnimalRig, buildPlayerAnimal, animateRig, setRigGlow, disposeRig, buildOpponent } from './animals';
@@ -62,6 +63,15 @@ export class Game {
   modal: ModalName = null;
   private modalCleanup: (() => void) | null = null;
   keys = new Set<string>();
+  /** Analog walking from a game controller's left stick (x right, y forward). */
+  padMove = { x: 0, y: 0 };
+  pad = new GamePad({
+    inMenu: () => !this.started || !!this.modal,
+    menuRoot: () => this.modal ? $('modal-root') : (Array.from(document.querySelectorAll<HTMLElement>('[id^="screen-"]')).find((e) => !e.hidden && e.offsetParent !== null) ?? null),
+    setMove: (x, y) => { this.padMove.x = x; this.padMove.y = y; },
+    look: (dx, dy) => this.cam.orbit(-dx, dy),
+    connected: () => toast('🎮 Controller connected! Stick = walk, A = jump, X = use, B = scratch, Y = bite. In menus: A picks, B goes back.', 'good', 5000),
+  });
 
   // player
   species: Species = 'chicken';
@@ -880,12 +890,13 @@ export class Game {
     // ---- horizontal movement relative to camera
     const { f, r } = this.cam.basis();
     const mv = new THREE.Vector3();
-    if (this.seat && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].some((k) => this.keys.has(k))) this.standUp();
+    if (this.seat && (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].some((k) => this.keys.has(k)) || Math.hypot(this.padMove.x, this.padMove.y) > 0.5)) this.standUp();
     if (!this.respawning && !this.seat) {
       if (this.keys.has('ArrowUp')) mv.add(f);
       if (this.keys.has('ArrowDown')) mv.sub(f);
       if (this.keys.has('ArrowRight')) mv.add(r);
       if (this.keys.has('ArrowLeft')) mv.sub(r);
+      if (this.padMove.x || this.padMove.y) mv.addScaledVector(r, this.padMove.x).addScaledVector(f, this.padMove.y);
     }
     let speed = def.speed;
     if (this.grounded && isMud(this.pos.x, this.pos.z)) speed *= def.mudSpeedMult;
@@ -4629,7 +4640,7 @@ export class Game {
     this.action = act;
     const b = $('btn-action') as HTMLButtonElement;
     b.hidden = !act || !!this.modal;
-    if (act) { const html = `${act.label} <kbd>${/Talk/.test(act.label) ? 'F' : 'A'}</kbd>`; if (b.innerHTML !== html) b.innerHTML = html; }
+    if (act) { const html = `${act.label} <kbd>${this.pad.active ? '🎮 X' : /Talk/.test(act.label) ? 'F' : 'A'}</kbd>`; if (b.innerHTML !== html) b.innerHTML = html; }
     void dt;
   }
   /** The pandas in the Bamboo Garden love a gentle pat. */
@@ -5481,6 +5492,7 @@ export class Game {
     this.lastFrame = t;
     if (!document.hidden && rawDt > 0 && rawDt < 1) this.adaptResolution(rawDt);
     this.realTime += dt;
+    this.pad.update(dt, this.realTime);
     const playing = this.started && !this.modal;
     if (playing) {
       this.now += dt;
@@ -6071,7 +6083,16 @@ export class Game {
         for (const [k, v] of rows) tbl.append(el('div', { html: k }), el('div', { text: v }));
         const follow = el('div', { class: 'toggle-row' }, el('span', { text: '🎥 Camera follows behind my animal' }),
           button(this.save.cameraFollow ? 'On — turn off' : 'Off — turn on', this.save.cameraFollow ? 'btn-green' : '', () => { this.save.cameraFollow = !this.save.cameraFollow; this.persist(); this.openPause('controls'); }));
-        body.append(tbl, el('div', { style: 'margin-top:16px' }, follow), el('div', { class: 'action-row' }, back()));
+        const padRows: [string, string][] = [
+          ['Left stick / D-pad', 'Walk'], ['Right stick', 'Turn the camera (press it: camera behind you)'],
+          ['A (✕)', 'Jump (hold to dive when swimming)'], ['X (□)', 'Use / open / talk'], ['B (○)', 'Scratch'], ['Y (△)', 'Bite'],
+          ['LB (L1)', 'Special move'], ['RB (R1)', 'Jump attack'], ['LT (L2)', 'Eat'], ['RT (R2)', 'Swim up'],
+          ['View / Share', 'Open your bag'], ['Menu / Options', 'Pause'], ['Press left stick', 'Pet'],
+          ['In menus', 'Stick or D-pad to move, A to pick, B to go back'],
+        ];
+        const ptbl = el('div', { class: 'controls-table' });
+        for (const [k, v] of padRows) ptbl.append(el('div', { html: `<kbd class="wide">${k}</kbd>` }), el('div', { text: v }));
+        body.append(tbl, el('h3', { text: this.pad.active ? '🎮 Game controller (connected!)' : '🎮 Game controller (plug one in and press a button)' }), ptbl, el('div', { style: 'margin-top:16px' }, follow), el('div', { class: 'action-row' }, back()));
       } else if (view === 'sound') {
         const st = this.audio.settings;
         const mute = el('div', { class: 'toggle-row' }, el('span', { text: 'Sound' }),
